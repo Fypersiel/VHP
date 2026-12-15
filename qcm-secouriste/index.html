@@ -208,15 +208,18 @@ let EX=null, tick=null;
 function stopTimer(){ if(tick){clearInterval(tick);tick=null} const tm=document.getElementById('timer'); if(tm) tm.hidden=true; }
 function fmt(ms){ ms=Math.max(0,ms); const s=Math.ceil(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 function startExam(){
-  const pool=DATA.filter(q=>q.type!=='match');
-  const qs=[...pool].sort(()=>Math.random()-.5).slice(0,EXAM_N).sort((a,b)=>a.n-b.n);
+  const mix=a=>[...a].sort(()=>Math.random()-.5);
+  const sch=mix(DATA.filter(q=>q.type==='match')).slice(0,Math.random()<.5?1:2);
+  const qs=mix(DATA.filter(q=>q.type!=='match')).slice(0,EXAM_N-sch.length).concat(sch).sort((a,b)=>a.n-b.n);
   EX={qs,picks:{},end:Date.now()+EXAM_MIN*60000,done:false};
   state={}; review=false; render(); window.scrollTo({top:0});
 }
 function finishExam(){
   if(!EX||EX.done) return;
   EX.done=true; EX.used=Date.now()-(EX.end-EXAM_MIN*60000); stopTimer();
-  state={}; EX.qs.forEach(q=>{ const p=EX.picks[q.n]; if(p) state[q.n]={pick:p,ok:p===q.ans}; });
+  state={}; EX.qs.forEach(q=>{ const p=EX.picks[q.n]; if(!p) return;
+    if(q.type==='match') state[q.n]={vals:q.pairs.map((_,i)=>p[i]||''),ok:q.pairs.every((x,i)=>p[i]===x[1])};
+    else state[q.n]={pick:p,ok:p===q.ans}; });
   EX.good=EX.qs.filter(q=>state[q.n]&&state[q.n].ok).length;
   const b=store.get('bestexam'); if(b==null||EX.good>b){ store.set('bestexam',EX.good); }
   tabs(); render(); window.scrollTo({top:0});
@@ -234,7 +237,7 @@ function renderExam(){
     stopTimer();
     const bx=store.get('bestexam');
     app.appendChild($(`<section class="summary"><div class="big">Examen <em>blanc</em></div>
-      <p>${EXAM_N} questions tirées au hasard dans les ${DATA.filter(q=>q.type!=='match').length} QCM, ${EXAM_MIN} minutes au chrono. Pas de correction pendant l'examen : tu vois tes résultats à la fin, comme le jour J.${bx!=null?' Ton meilleur score : '+bx+'/'+EXAM_N+'.':''}</p>
+      <p>${EXAM_N} questions tirées au hasard, dont au moins un schéma à légender, ${EXAM_MIN} minutes au chrono. Pas de correction pendant l'examen : tu vois tes résultats à la fin, comme le jour J.${bx!=null?' Ton meilleur score : '+bx+'/'+EXAM_N+'.':''}</p>
       <div class="actions"><button class="btn primary" id="go">Commencer l'examen</button></div></section>`));
     app.querySelector('#go').onclick=startExam; return;
   }
@@ -249,6 +252,18 @@ function renderExam(){
       finishExam(); };
     app.appendChild(head);
     EX.qs.forEach((q,i)=>{
+      if(q.type==='match'){
+        const c=$(`<article class="q" id="q${q.n}"><div class="num">QUESTION ${i+1} / ${EXAM_N} · SCHÉMA</div><h3>${esc(q.q)}</h3><div class="fig"><img alt="Schéma" src="${q.img}"></div><div class="match"></div></article>`);
+        const box=c.querySelector('.match'), cur=EX.picks[q.n]||{};
+        const choices=[...new Set(q.pairs.map(p=>p[1]))].sort((a,b)=>a.localeCompare(b,'fr'));
+        q.pairs.forEach(([k],j)=>{ const id=`x${q.n}_${j}`;
+          const lab=$(`<label ${q.orgs?'class="org"':''} for="${id}">${q.orgs?`<span><b>${esc(k)}</b></span>`:`<b>${esc(k)}</b>`}<select id="${id}"><option value="">Choisir…</option>${choices.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>`);
+          const s=lab.querySelector('select'); s.value=cur[j]||'';
+          s.onchange=()=>{ const o=EX.picks[q.n]||(EX.picks[q.n]={}); if(s.value) o[j]=s.value; else delete o[j]; if(!Object.keys(o).length) delete EX.picks[q.n];
+            const n=Object.keys(EX.picks).length; const st=document.querySelector('.stats b'); if(st) st.textContent=n+'/'+EXAM_N; const pr=document.querySelector('.progress i'); if(pr) pr.style.width=(n/EXAM_N*100)+'%'; };
+          box.appendChild(lab); });
+        app.appendChild(c); return;
+      }
       const c=$(`<article class="q" id="q${q.n}"><div class="num">QUESTION ${i+1} / ${EXAM_N}</div><h3>${esc(q.q)}</h3><div class="opts"></div></article>`);
       const box=c.querySelector('.opts');
       q.o.forEach(([l,txt])=>{ const b=$(`<button class="opt${EX.picks[q.n]===l?' sel':''}" aria-pressed="${EX.picks[q.n]===l}"><span class="l">${l.toUpperCase()}</span><span>${esc(txt)}</span></button>`);
@@ -265,7 +280,7 @@ function renderExam(){
   s.querySelector('#again').onclick=startExam;
   app.appendChild(s);
   const keep=review; review=true;
-  EX.qs.forEach(q=>app.appendChild(mcqCard(q)));
+  EX.qs.forEach(q=>app.appendChild(q.type==='match'?matchCard(q):mcqCard(q)));
   review=keep;
 }
 document.getElementById('examBtn').onclick=()=>{cur='exam';EX=null;render();tabs();document.getElementById('app').scrollIntoView({block:'start'})};
