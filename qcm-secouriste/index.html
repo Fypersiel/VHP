@@ -120,12 +120,18 @@ function tabs(){
     b.onclick=()=>{cur=i;state={};onlyWrong=null;review=false;render();tabs();window.scrollTo({top:0})};
     el.appendChild(b);
   });
-  const sel=el.children[cur]; if(sel) sel.scrollIntoView({inline:'nearest',block:'nearest'});
+  const bx=store.get('bestexam');
+  const eb=$(`<button class="tab exam" role="tab" aria-selected="${cur==='exam'}"><span>Examen blanc</span><small>${bx!=null?'Meilleur '+bx+'/40':'40 questions · 40 min'}</small></button>`);
+  eb.onclick=()=>{cur='exam';EX=null;render();tabs();window.scrollTo({top:0})};
+  el.appendChild(eb);
+  const sel=cur==='exam'?eb:el.children[cur]; if(sel) sel.scrollIntoView({inline:'nearest',block:'nearest'});
 }
 
 function list(){ const t=TESTS[cur]; return onlyWrong? t.filter(q=>onlyWrong.includes(q.n)) : t; }
 
 function render(){
+  if(cur==='exam') return renderExam();
+  stopTimer();
   const app=document.getElementById('app'); app.innerHTML='';
   const qs=list(); const t=TESTS[cur];
   const done=qs.filter(q=>state[q.n]).length, good=qs.filter(q=>state[q.n]&&state[q.n].ok).length;
@@ -194,9 +200,83 @@ function summary(qs,good){
   const n=s.querySelector('#n'); if(n) n.onclick=()=>{cur++;state={};onlyWrong=null;render();tabs();window.scrollTo({top:0})};
   return s;
 }
+
+/* ---------- Examen blanc ---------- */
+const EXAM_N=40, EXAM_MIN=40;
+let EX=null, tick=null;
+function stopTimer(){ if(tick){clearInterval(tick);tick=null} const tm=document.getElementById('timer'); if(tm) tm.hidden=true; }
+function fmt(ms){ ms=Math.max(0,ms); const s=Math.ceil(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function startExam(){
+  const pool=DATA.filter(q=>q.type!=='match');
+  const qs=[...pool].sort(()=>Math.random()-.5).slice(0,EXAM_N).sort((a,b)=>a.n-b.n);
+  EX={qs,picks:{},end:Date.now()+EXAM_MIN*60000,done:false};
+  state={}; review=false; render(); window.scrollTo({top:0});
+}
+function finishExam(){
+  if(!EX||EX.done) return;
+  EX.done=true; EX.used=Date.now()-(EX.end-EXAM_MIN*60000); stopTimer();
+  state={}; EX.qs.forEach(q=>{ const p=EX.picks[q.n]; if(p) state[q.n]={pick:p,ok:p===q.ans}; });
+  EX.good=EX.qs.filter(q=>state[q.n]&&state[q.n].ok).length;
+  const b=store.get('bestexam'); if(b==null||EX.good>b){ store.set('bestexam',EX.good); }
+  tabs(); render(); window.scrollTo({top:0});
+}
+function runTimer(){
+  let tm=document.getElementById('timer');
+  if(!tm){ tm=document.createElement('div'); tm.id='timer'; tm.setAttribute('role','timer'); document.body.appendChild(tm); }
+  tm.hidden=false;
+  const up=()=>{ const left=EX.end-Date.now(); tm.textContent='⏱ '+fmt(left); tm.className=left<5*60000?'low':''; if(left<=0) finishExam(); };
+  up(); if(!tick) tick=setInterval(up,1000);
+}
+function renderExam(){
+  const app=document.getElementById('app'); app.innerHTML='';
+  if(!EX){
+    stopTimer();
+    const bx=store.get('bestexam');
+    app.appendChild($(`<section class="summary"><div class="big">Examen <em>blanc</em></div>
+      <p>${EXAM_N} questions tirées au hasard dans les ${DATA.filter(q=>q.type!=='match').length} QCM, ${EXAM_MIN} minutes au chrono. Pas de correction pendant l'examen : tu vois tes résultats à la fin, comme le jour J.${bx!=null?' Ton meilleur score : '+bx+'/'+EXAM_N+'.':''}</p>
+      <div class="actions"><button class="btn primary" id="go">Commencer l'examen</button></div></section>`));
+    app.querySelector('#go').onclick=startExam; return;
+  }
+  if(!EX.done){
+    runTimer();
+    const n=Object.keys(EX.picks).length;
+    const head=$(`<div style="display:grid;gap:10px"><div class="bar"><div><h2>Examen blanc</h2><div class="range">Réponds à tout, puis termine. Tu peux changer une réponse tant que tu n'as pas terminé.</div></div>
+      <div class="actions"><button class="btn primary" id="fin">Terminer et corriger</button></div></div>
+      <div class="progress"><i style="width:${n/EXAM_N*100}%"></i></div><div class="stats"><span>Répondu <b>${n}/${EXAM_N}</b></span></div></div>`);
+    head.querySelector('#fin').onclick=()=>{ const left=EXAM_N-Object.keys(EX.picks).length; const note=head.querySelector('.warn');
+      if(left&&!note){ head.appendChild($(`<p class="warn">Il reste ${left} question${left>1?'s':''} sans réponse, comptée${left>1?'s':''} fausse${left>1?'s':''}. Touche encore « Terminer et corriger » pour confirmer.</p>`)); return; }
+      finishExam(); };
+    app.appendChild(head);
+    EX.qs.forEach((q,i)=>{
+      const c=$(`<article class="q" id="q${q.n}"><div class="num">QUESTION ${i+1} / ${EXAM_N}</div><h3>${esc(q.q)}</h3><div class="opts"></div></article>`);
+      const box=c.querySelector('.opts');
+      q.o.forEach(([l,txt])=>{ const b=$(`<button class="opt${EX.picks[q.n]===l?' sel':''}" aria-pressed="${EX.picks[q.n]===l}"><span class="l">${l.toUpperCase()}</span><span>${esc(txt)}</span></button>`);
+        b.onclick=()=>{ EX.picks[q.n]=l; const y=window.scrollY; render(); window.scrollTo({top:y}); }; box.appendChild(b); });
+      app.appendChild(c);
+    });
+    return;
+  }
+  stopTimer();
+  const pct=Math.round(EX.good/EXAM_N*100), wrong=EX.qs.filter(q=>!(state[q.n]&&state[q.n].ok)).map(q=>q.n);
+  const s=$(`<section class="summary"><div class="big">${EX.good}<em>/${EXAM_N}</em></div>
+    <p>${pct} % de bonnes réponses, en ${fmt(Math.min(EX.used,EXAM_MIN*60000))} min. ${pct>=80?'Niveau A : acquis.':pct>=40?'Niveau EVA : en voie d’acquisition.':'Niveau NA : à retravailler.'}${wrong.length?' À revoir : Q'+wrong.join(', Q')+'.':''}</p>
+    <div class="actions"><button class="btn primary" id="again">Nouvel examen blanc</button></div></section>`);
+  s.querySelector('#again').onclick=startExam;
+  app.appendChild(s);
+  const keep=review; review=true;
+  EX.qs.forEach(q=>app.appendChild(mcqCard(q)));
+  review=keep;
+}
 tabs(); render();
 </script>
 
 <script src="../signaler.js" defer></script>
+<style>
+.tab.exam{border-color:var(--brand)}
+.opt.sel{border:2px solid var(--brand);background:var(--soft);font-weight:600}
+.warn{margin:0;padding:10px 12px;border-radius:8px;background:var(--soft);border-left:4px solid var(--brand);font-size:14px}
+#timer{position:fixed;z-index:20;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));background:#3f413e;color:#fff;font:700 20px/1 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding:12px 16px;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+#timer.low{background:#d5242e}
+</style>
 </body>
 </html>
