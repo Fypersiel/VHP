@@ -186,6 +186,7 @@ function render(){
   h+=items.map((x,i)=>card(x,i+1)).join('');
   if(done.length===n&&n){
     const bad=items.filter(x=>!st[x.id].ok);
+    if(!view._saved){view._saved=1;window.VHP&&VHP.saveResult('cadre-base',SER[cur].name+(view._redo?' · erreurs':''),ok,n,{fausses:bad.map(x=>x.id)})}
     if(!view._redo){const b=store.get('best'+cur);if(!b||ok>b.ok){store.set('best'+cur,{ok,n});drawTabs()}}
     const pct=Math.round(ok/n*100);
     h+=`<section class="summary"><div class="big">${ok}<em>/${n}</em></div><p>${pct} % de bonnes réponses. ${pct>=80?'Niveau A : c\'est acquis.':pct>=40?'Niveau EVA : en voie d\'acquisition.':'Niveau NA : à retravailler.'}</p>
@@ -215,5 +216,6 @@ load(cur);
 }
 </script>
 <script src="../signaler.js" defer></script>
+<script src="../auth.js" defer></script>
 </body>
 </html>

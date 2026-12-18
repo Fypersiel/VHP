@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Portail formateur · Formation opérationnel</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--red:#d5242e;--grey:#3f413e;--yel:#f7d627;
+--bg:light-dark(#f4f4f2,#1b1c1a);--card:light-dark(#fff,#272926);--ink:light-dark(#2b2d2a,#eeeeec);--mute:light-dark(#62655f,#a9aba6);--line:light-dark(#dcdcd8,#41443f);--soft:light-dark(#f0efea,#30322e);--redink:light-dark(#b81d26,#ff8a8f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif}
+header{position:relative;background:var(--red);color:#fff;border-bottom:6px solid var(--grey)}
+header .wrap{padding-block:22px}
+header h1{margin:0;font-size:clamp(30px,5vw,44px);line-height:1.05}
+.home{position:absolute;top:18px;left:max(16px,env(safe-area-inset-left,0px));display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:8px;background:#fff;color:#b81d26;font:700 16px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+@media (max-width:1300px){.home{position:static;margin:14px 0 0 max(16px,env(safe-area-inset-left,0px))}}
+main .wrap{padding-block:22px 64px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px}
+.card h2{margin:0;font-size:28px;line-height:1.1}
+.muted{color:var(--mute);font-size:14px;margin:0}
+.btn{min-height:40px;border-radius:8px;padding:6px 14px;border:1px solid var(--redink);background:transparent;color:var(--redink);font:600 15px Barlow,sans-serif;cursor:pointer}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.lvl{display:inline-block;min-width:40px;text-align:center;border-radius:6px;padding:0 6px;font:700 14px "Barlow Condensed",sans-serif}
+.lvl.A{background:var(--yel);color:#2b2d2a}.lvl.EVA{border:2px solid var(--grey)}.lvl.NA{background:var(--grey);color:#fff}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;min-height:44px;font:600 16px Barlow,sans-serif;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--grey);color:#fff;border-color:var(--grey)}
+.pill{display:inline-block;background:var(--yel);color:#2b2d2a;border-radius:99px;padding:0 8px;font-size:13px;font-weight:700;margin-left:4px}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><a class="home" href="../">← Liste des QCM</a><div class="wrap"><h1>Portail formateur</h1></div></header>
+<main><div class="wrap" id="app"><p class="muted">Chargement…</p></div></main>
+<script src="../auth.js"></script>
+<script>
+{
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MOD={'qcm-sa':'QCM Secouriste / Ambulancier','cadre-base':'QCM Cadre de base','test-op':'Test opérationnel','algorithme':'Algorithme'};
+const ROLE={eleve:'Élève',prof:'Formateur',superadmin:'Super admin'};
+const pct=r=>r.total?Math.round(r.score/r.total*100):0;
+const lvl=p=>p>=80?'A':p>=40?'EVA':'NA';
+const dt=d=>new Date(d).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'});
+let P=[],R=[],tab='eleves',F={q:'',mod:'',days:'30'};
+const who=id=>P.find(p=>p.id===id)||{};
+const fullname=p=>((p.prenom||'')+' '+(p.nom||'')).trim()||p.email||'—';
+
+async function load(){
+  const [p,r]=await Promise.all([VHP.client.from('profiles').select('*').order('nom'),VHP.client.from('results').select('*').order('created_at',{ascending:false}).limit(5000)]);
+  P=p.data||[];R=r.data||[];draw();
+}
+function filtered(){
+  const since=F.days?Date.now()-F.days*864e5:0,q=F.q.toLowerCase();
+  return R.filter(r=>(!F.mod||r.module===F.mod)&&(!since||new Date(r.created_at)>=since)&&(!q||fullname(who(r.user_id)).toLowerCase().includes(q)||(who(r.user_id).email||'').toLowerCase().includes(q)));
+}
+function draw(){
+  const sup=VHP.profile.role==='superadmin',dem=P.filter(p=>p.demande_prof);
+  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
+  if(tab!=='comptes') h+=`<section class="card"><div class="bar">
+    <input id="q" type="search" placeholder="Rechercher un nom" value="${esc(F.q)}" aria-label="Rechercher un nom">
+    <select id="mod" aria-label="Module"><option value="">Tous les modules</option>${Object.keys(MOD).map(k=>`<option value="${k}" ${F.mod===k?'selected':''}>${MOD[k]}</option>`).join('')}</select>
+    <select id="days" aria-label="Période">${[['1','Aujourd\'hui'],['7','7 derniers jours'],['30','30 derniers jours'],['','Tout']].map(([v,t])=>`<option value="${v}" ${F.days===v?'selected':''}>${t}</option>`).join('')}</select>
+    <button class="btn" id="csv">Exporter (CSV)</button><button class="btn" id="rl">Actualiser</button></div></section>`;
+  const L=filtered();
+  if(tab==='eleves'){
+    const g={};L.forEach(r=>{(g[r.user_id]=g[r.user_id]||[]).push(r)});
+    const ids=Object.keys(g).sort((a,b)=>fullname(who(a)).localeCompare(fullname(who(b)),'fr'));
+    h+=`<section class="card"><h2>Par élève</h2><p class="muted">${ids.length} personne(s) · ${L.length} résultat(s) sur la période.</p>${ids.length?`<div class="scroll"><table><thead><tr><th>Élève</th><th>Tests</th><th>Moyenne</th><th>Dernier</th><th>Meilleur examen blanc</th></tr></thead><tbody>${ids.map(id=>{const a=g[id],avg=Math.round(a.reduce((s,r)=>s+pct(r),0)/a.length),ex=a.filter(r=>/examen blanc/i.test(r.label)),bx=ex.length?Math.max(...ex.map(pct)):null;
+      return `<tr><td>${esc(fullname(who(id)))}<br><span class="muted">${esc(who(id).email)}</span></td><td class="n">${a.length}</td><td class="n">${avg} % <span class="lvl ${lvl(avg)}">${lvl(avg)}</span></td><td class="n">${esc(a[0].label)} · ${pct(a[0])} %<br><span class="muted">${dt(a[0].created_at)}</span></td><td class="n">${bx==null?'—':bx+' %'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="muted">Aucun résultat sur cette période.</p>'}</section>`;
+  }
+  if(tab==='resultats'){
+    h+=`<section class="card"><h2>Tous les résultats</h2>${L.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Élève</th><th>Module</th><th>Test</th><th>Score</th><th>Niveau</th></tr></thead><tbody>${L.slice(0,1000).map(r=>`<tr><td class="n">${dt(r.created_at)}</td><td>${esc(fullname(who(r.user_id)))}</td><td>${esc(MOD[r.module]||r.module)}</td><td>${esc(r.label)}</td><td class="n">${esc(r.score)}/${esc(r.total)} · ${pct(r)} %</td><td><span class="lvl ${lvl(pct(r))}">${lvl(pct(r))}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucun résultat sur cette période.</p>'}</section>`;
+  }
+  if(tab==='comptes'&&sup){
+    h+=`<section class="card"><h2>Demandes formateur</h2>${dem.length?`<div class="scroll"><table><tbody>${dem.map(p=>`<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td class="n">${dt(p.created_at)}</td><td><div class="bar"><button class="btn pri" data-role="prof" data-id="${p.id}">Valider formateur</button><button class="btn" data-role="eleve" data-id="${p.id}">Refuser</button></div></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucune demande en attente.</p>'}</section>
+    <section class="card"><h2>Tous les comptes</h2><div class="scroll"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Inscrit le</th><th>Rôle</th></tr></thead><tbody>${P.map(p=>`<tr><td>${esc(fullname(p))}</td><td>${esc(p.email)}</td><td class="n">${dt(p.created_at)}</td><td>${p.id===VHP.user.id?ROLE[p.role]:`<select data-id="${p.id}" aria-label="Rôle de ${esc(fullname(p))}">${Object.keys(ROLE).map(k=>`<option value="${k}" ${p.role===k?'selected':''}>${ROLE[k]}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div></section>`;
+  }
+  app.innerHTML=h;
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});
+  const q=document.getElementById('q');if(q){q.oninput=()=>{F.q=q.value;clearTimeout(q.t);q.t=setTimeout(()=>{draw();const n=document.getElementById('q');n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
+    document.getElementById('mod').onchange=e=>{F.mod=e.target.value;draw()};document.getElementById('days').onchange=e=>{F.days=e.target.value;draw()};
+    document.getElementById('rl').onclick=load;document.getElementById('csv').onclick=()=>csv(filtered())}
+  app.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>setRole(b.dataset.id,b.dataset.role));
+  app.querySelectorAll('select[data-id]').forEach(s=>s.onchange=()=>setRole(s.dataset.id,s.value));
+}
+async function setRole(id,role){const {error}=await VHP.client.rpc('set_role',{uid:id,r:role});if(error){VHP.toast('Changement impossible : '+esc(error.message));return}VHP.toast('Rôle mis à jour.',2000);load()}
+function csv(L){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=[['Date','Prénom','Nom','E-mail','Module','Test','Score','Total','Pourcentage']].concat(L.map(r=>{const p=who(r.user_id);return [new Date(r.created_at).toLocaleString('fr-BE'),p.prenom,p.nom,p.email,MOD[r.module]||r.module,r.label,r.score,r.total,pct(r)]}));
+  const blob=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='resultats-formation-vhp.csv';document.body.appendChild(a);a.click();a.remove()}
+
+VHP.ready.then(cl=>{
+  if(!cl){app.innerHTML='<section class="card"><h2>Bientôt disponible</h2><p class="muted">Les comptes ne sont pas encore activés sur ce site.</p></section>';return}
+  if(!VHP.user){app.innerHTML='<section class="card"><h2>Connexion requise</h2><p class="muted">Connecte-toi avec ton compte formateur.</p><a class="btn pri" href="../compte/" style="justify-self:start;text-decoration:none;display:inline-flex;align-items:center">Se connecter</a></section>';return}
+  const r=(VHP.profile||{}).role;
+  if(r!=='prof'&&r!=='superadmin'){app.innerHTML=`<section class="card"><h2>Accès réservé aux formateurs</h2><p class="muted">${(VHP.profile||{}).demande_prof?'Ta demande de compte formateur attend la validation de l\'administrateur.':'Ton compte est un compte élève.'}</p></section>`;return}
+  load();
+});
+}
+</script>
+</body>
+</html>

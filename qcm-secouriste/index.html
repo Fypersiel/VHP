@@ -192,6 +192,7 @@ function scrollToQ(n){const e=document.getElementById('q'+n); if(e) e.scrollInto
 
 function summary(qs,good){
   const wrong=qs.filter(q=>!state[q.n].ok).map(q=>q.n);
+  if(!state._saved){ state._saved=1; window.VHP&&VHP.saveResult('qcm-sa','Série '+(cur+1)+(onlyWrong?' · erreurs':''),good,qs.length,{wrong}); }
   if(!onlyWrong){ const prev=store.get('best'+cur); if(prev==null||good>prev){store.set('best'+cur,good);tabs();} }
   const pct=Math.round(good/qs.length*100);
   const s=$(`<section class="summary"><div class="big">${good}<em>/${qs.length}</em></div>
@@ -222,6 +223,7 @@ function finishExam(){
     else state[q.n]={pick:p,ok:p===q.ans}; });
   EX.good=EX.qs.filter(q=>state[q.n]&&state[q.n].ok).length;
   const b=store.get('bestexam'); if(b==null||EX.good>b){ store.set('bestexam',EX.good); }
+  window.VHP&&VHP.saveResult('qcm-sa','Examen blanc',EX.good,EXAM_N,{duree_s:Math.round(Math.min(EX.used,EXAM_MIN*60000)/1000),questions:EX.qs.map(q=>q.n),fausses:EX.qs.filter(q=>!(state[q.n]&&state[q.n].ok)).map(q=>q.n)});
   tabs(); render(); window.scrollTo({top:0});
 }
 function runTimer(){
@@ -299,5 +301,6 @@ tabs(); render();
 .exambtn{justify-self:start;margin-top:6px;min-height:48px;padding:10px 18px;border-radius:10px;border:0;background:#f7d627;color:#2b2d2a;font:700 17px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.2)}
 .exambtn:hover{background:#fff}.exambtn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style>
+<script src="../auth.js" defer></script>
 </body>
 </html>

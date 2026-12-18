@@ -145,6 +145,7 @@ function render(){
   h+=qs.map(card).join('');
   if(!review&&qs.length&&done.length===qs.length){
     const bad=qs.filter(q=>grade(q,st[q.id])!=='A').map(q=>q.id);
+    if(!st._saved){st._saved=1;window.VHP&&VHP.saveResult('test-op','Série '+(cur+1)+' · '+d.name+(only?' · à revoir':''),cnt.A,qs.length,{A:cnt.A,EVA:cnt.EVA,NA:cnt.NA})}
     if(!only){const b=store.get('best'+cur); if(!b||cnt.A>b.A){store.set('best'+cur,cnt);drawTabs()}}
     h+=`<section class="summary"><div class="big">${cnt.A}<em>/${qs.length}</em> acquis</div><p>${cnt.EVA} en voie d'acquisition, ${cnt.NA} non acquis.${bad.length?'':' Série maîtrisée.'}</p><div class="acts">${bad.length?'<button class="btn pri" data-a="redo">Revoir les EVA et NA</button>':''}${cur<DATA.length-1?'<button class="btn" data-a="next">Série suivante</button>':''}</div></section>`;
     st._bad=bad;
@@ -171,5 +172,6 @@ drawTabs();render();
 }
 </script>
 <script src="../signaler.js" defer></script>
+<script src="../auth.js" defer></script>
 </body>
 </html>

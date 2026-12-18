@@ -178,7 +178,7 @@ let mode=store.get('mode')||'fiche'; if(!MODES.some(m=>m.id===mode)) mode='fiche
 let S={};
 const tabs=document.getElementById('tabs'),app=document.getElementById('app');
 function drawTabs(){tabs.innerHTML=MODES.map(m=>{const b=store.get('best_'+m.id);return `<button class="tab" role="tab" aria-selected="${m.id===mode}" data-m="${m.id}"><b>${m.name}</b><small>${b!=null?'Meilleur '+b:m.sub}</small></button>`}).join('')}
-function best(v,txt){const b=store.get('best_'+mode);if(b==null||v>parseFloat(b)){store.set('best_'+mode,txt);drawTabs()}}
+function best(v,txt,sc,tot){if(sc!=null&&!S._saved){S._saved=1;window.VHP&&VHP.saveResult('algorithme',(MODES.find(m=>m.id===mode)||{}).name,sc,tot)}const b=store.get('best_'+mode);if(b==null||v>parseFloat(b)){store.set('best_'+mode,txt);drawTabs()}}
 function go(m){mode=m;store.set('mode',m);S={};drawTabs();INIT[m]();render();scrollTo({top:0})}
 tabs.addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)go(b.dataset.m)});
 
@@ -213,7 +213,7 @@ ACT.ordre=(a,v)=>{const o=S.items[S.i];
  if(a==='add')S.seq.push(+v);if(a==='rm')S.seq.splice(+v,1);
  if(a==='chk'){const good=S.seq.filter((k,n)=>k===n).length;S.res={good,ok:good===o.s.length};if(S.res.ok)S.score++}
  if(a==='again')newOrd();
- if(a==='next'){if(S.i<S.items.length-1){S.i++;newOrd()}else{S.done=true;best(S.score,S.score+'/'+S.items.length)}}
+ if(a==='next'){if(S.i<S.items.length-1){S.i++;newOrd()}else{S.done=true;best(S.score,S.score+'/'+S.items.length,S.score,S.items.length)}}
  if(a==='restart')INIT.ordre()};
 
 /* ---------- 3. Lettres ---------- */
@@ -230,7 +230,7 @@ VIEW.lettres=()=>{
  ${S.res?`<div class="fb${S.res.ok?'':' ko'}" style="text-align:left"><strong>${S.res.ok?'Juste :':'C\'était :'}</strong> ${esc(c.w)}${c.d&&c.d!=='?'?' — '+esc(c.d):''}</div><div class="acts" style="justify-content:center"><button class="btn pri" data-a="next">${S.i<S.cards.length-1?'Suivante':'Voir mon score'}</button></div>`
  :`<form id="lf"><input id="lin" autocomplete="off" aria-label="Mot pour cette lettre" placeholder="${esc(c.w[0])}…"><button class="btn pri" type="submit">Vérifier</button><button class="btn" type="button" data-a="skip">Je ne sais pas</button></form>`}
  </article>`};
-ACT.lettres=(a)=>{if(a==='skip')S.res={ok:false};if(a==='next'){if(S.i<S.cards.length-1){S.i++;S.res=null}else{S.done=true;best(S.score,S.score+'/'+S.cards.length)}}if(a==='restart')INIT.lettres()};
+ACT.lettres=(a)=>{if(a==='skip')S.res={ok:false};if(a==='next'){if(S.i<S.cards.length-1){S.i++;S.res=null}else{S.done=true;best(S.score,S.score+'/'+S.cards.length,S.score,S.cards.length)}}if(a==='restart')INIT.lettres()};
 app.addEventListener('submit',e=>{if(e.target.id!=='lf')return;e.preventDefault();const v=norm(document.getElementById('lin').value);if(!v)return;const c=S.cards[S.i];
  const keys=(KEYS[c.w]||[norm(c.w)]);const ok=keys.some(k=>v.includes(k));S.res={ok};if(ok)S.score++;render();const b=app.querySelector('[data-a=next]');if(b)b.focus()});
 
@@ -240,7 +240,7 @@ VIEW.quiz=()=>{const n=S.qs.length,done=Object.keys(S.ans).length,ok=Object.valu
  let h=`<div class="bar"><div><h2>Quiz</h2><div class="sub">15 questions tirées au hasard parmi ${QUIZ.length}. Une seule bonne réponse.</div></div><div class="acts"><button class="btn" data-a="restart">Nouveau tirage</button></div></div>
  <div class="prog"><i style="width:${done/n*100}%"></i></div><div class="stats"><span>Répondu <b>${done}/${n}</b></span><span>Juste <b>${ok}</b></span></div>`;
  h+=S.qs.map((q,i)=>{const s=S.ans[i];return `<article class="card q${s?(s.ok?' ok':' ko'):''}" id="q${i}"><h3 style="font-family:Barlow,sans-serif;font-size:17px;font-weight:600">${i+1}. ${esc(q.q)}</h3><div class="opts">${q.v.map(([t,k],m)=>{let c='opt';if(s)c+=k===0?' right':(s.p===k?' wrong':' dim');return `<button class="${c}" data-a="ans" data-v="${i}:${k}" ${s?'disabled':''}><span class="l">${'ABCD'[m]}</span><span>${esc(t)}</span></button>`}).join('')}</div>${s?`<div class="fb${s.ok?'':' ko'}"><strong>${s.ok?'Juste.':'Pas tout à fait.'}</strong> ${esc(q.e)}</div>`:''}</article>`}).join('');
- if(done===n){best(ok,ok+'/'+n);h+=summary(ok,n,'bonnes réponses')}
+ if(done===n){best(ok,ok+'/'+n,ok,n);h+=summary(ok,n,'bonnes réponses')}
  return h};
 ACT.quiz=(a,v)=>{if(a==='ans'){const [i,k]=v.split(':').map(Number);S.ans[i]={p:k,ok:k===0};S.focus='q'+i}if(a==='restart')INIT.quiz()};
 
@@ -248,7 +248,7 @@ ACT.quiz=(a,v)=>{if(a==='ans'){const [i,k]=v.split(':').map(Number);S.ans[i]={p:
 INIT.memoire=()=>{S.i=0;S.txt={};S.chk={};S.rev=false;S.done=false;S.t0=Date.now()};
 const pts=b=>b.rows.map(r=>(r[0]&&isNaN(r[0])?r[0]+(r[1]&&r[1]!=='?'?' : '+r[1]:''):r[1])).concat(b.end?[b.end.replace('→ ','')]:[]);
 VIEW.memoire=()=>{
- if(S.done){let tot=0,ok=0;F.forEach((b,i)=>{tot+=pts(b).length;ok+=(S.chk[i]||[]).length});const pct=Math.round(ok/tot*100),min=Math.round((Date.now()-S.t0)/60000);best(pct,pct+' %');
+ if(S.done){let tot=0,ok=0;F.forEach((b,i)=>{tot+=pts(b).length;ok+=(S.chk[i]||[]).length});const pct=Math.round(ok/tot*100),min=Math.round((Date.now()-S.t0)/60000);best(pct,pct+' %',ok,tot);
   return `<section class="summary"><div class="big">${pct}<em> %</em></div><p>${ok} éléments cités sur ${tot}, en ${min} min. ${pct>=80?'Niveau A : prêt pour l\'examen.':pct>=40?'Niveau EVA : refais les blocs incomplets.':'Niveau NA : repasse par la fiche à trous.'}</p>
   <div class="acts"><button class="btn pri" data-a="restart">Recommencer</button></div></section>
   <div class="sheet">${F.map((b,i)=>{const p=pts(b),c=S.chk[i]||[];return `<section class="blk"><h3>${esc(b.t)} <span class="tm">${c.length}/${p.length}</span></h3><div class="rows">${p.map((t,k)=>`<div class="r" style="grid-template-columns:2em 1fr"><div class="k">${c.includes(k)?'✓':'✗'}</div><div>${esc(t)}</div></div>`).join('')}</div></section>`}).join('')}</div>`}
@@ -270,10 +270,11 @@ ACT.memoire=(a,v)=>{const t=document.getElementById('rec');if(t)S.txt[S.i]=t.val
 
 function summary(ok,n,what){const pct=Math.round(ok/n*100);return `<section class="summary"><div class="big">${ok}<em>/${n}</em></div><p>${what}. ${pct>=80?'Niveau A.':pct>=40?'Niveau EVA : refais une partie.':'Niveau NA : repasse par la fiche à trous.'}</p><div class="acts"><button class="btn pri" data-a="restart">Rejouer</button></div></section>`}
 function render(){app.innerHTML=VIEW[mode]();if(S.focus){const e=document.getElementById(S.focus);if(e)e.scrollIntoView({block:'nearest'});S.focus=null}if(S.top){scrollTo({top:0});S.top=0}const li=document.getElementById('lin');if(li)li.focus({preventScroll:true})}
-app.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a;ACT[mode](a,t.dataset.v);if(a==='tick'){const l=app.querySelector('.acts .lbl');if(l)l.textContent=(S.chk[S.i]||[]).length+'/'+pts(F[S.i]).length+' cochés';return}render()});
+app.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a;if(a==='restart')S._saved=0;ACT[mode](a,t.dataset.v);if(a==='tick'){const l=app.querySelector('.acts .lbl');if(l)l.textContent=(S.chk[S.i]||[]).length+'/'+pts(F[S.i]).length+' cochés';return}render()});
 drawTabs();INIT[mode]();render();
 }
 </script>
 <script src="../signaler.js" defer></script>
+<script src="../auth.js" defer></script>
 </body>
 </html>

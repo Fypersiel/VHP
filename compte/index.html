@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mon compte · Formation opérationnel</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--red:#d5242e;--grey:#3f413e;--yel:#f7d627;
+--bg:light-dark(#f4f4f2,#1b1c1a);--card:light-dark(#fff,#272926);--ink:light-dark(#2b2d2a,#eeeeec);--mute:light-dark(#62655f,#a9aba6);--line:light-dark(#dcdcd8,#41443f);--soft:light-dark(#f0efea,#30322e);--redink:light-dark(#b81d26,#ff8a8f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:880px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif}
+header{position:relative;background:var(--red);color:#fff;border-bottom:6px solid var(--grey)}
+header .wrap{padding-block:22px}
+header h1{margin:0;font-size:clamp(30px,5vw,44px);line-height:1.05}
+.home{position:absolute;top:18px;left:max(16px,env(safe-area-inset-left,0px));display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:8px;background:#fff;color:#b81d26;font:700 16px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+@media (max-width:1200px){.home{position:static;margin:14px 0 0 max(16px,env(safe-area-inset-left,0px))}}
+main .wrap{padding-block:22px 64px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px}
+.card h2{margin:0;font-size:28px;line-height:1.1}
+form{display:grid;gap:10px}
+label{display:grid;gap:4px;font-weight:600;font-size:15px}
+input[type=text],input[type=email],input[type=password]{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.chk{display:flex;gap:10px;align-items:center;font-weight:500}.chk input{width:20px;height:20px;accent-color:var(--red)}
+.btn{min-height:44px;border-radius:8px;padding:8px 16px;border:1px solid var(--redink);background:transparent;color:var(--redink);font:600 16px Barlow,sans-serif;cursor:pointer;justify-self:start}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;justify-self:start}
+.seg button{border:0;background:var(--card);color:var(--ink);padding:8px 16px;min-height:44px;font:600 16px Barlow,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--grey);color:#fff}
+.msg{margin:0;font-size:15px}.msg.err{color:var(--redink)}
+.muted{color:var(--mute);font-size:14px;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--soft);border-radius:8px;padding:10px 12px}.kpi b{display:block;font:700 30px "Barlow Condensed",sans-serif;line-height:1}.kpi span{font-size:14px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.lvl{display:inline-block;min-width:40px;text-align:center;border-radius:6px;padding:0 6px;font:700 14px "Barlow Condensed",sans-serif}
+.lvl.A{background:var(--yel);color:#2b2d2a}.lvl.EVA{border:2px solid var(--grey)}.lvl.NA{background:var(--grey);color:#fff}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:4px 12px;min-height:36px;font:500 14px Barlow,sans-serif;cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--grey);color:#fff;border-color:var(--grey)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><a class="home" href="../">← Liste des QCM</a><div class="wrap"><h1>Mon compte</h1></div></header>
+<main><div class="wrap" id="app"><p class="muted">Chargement…</p></div></main>
+<script src="../auth.js"></script>
+<script>
+{
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MOD={'qcm-sa':'QCM - Secouriste / Ambulancier','cadre-base':'QCM - Cadre de Base Sapeur Pompier','test-op':'Test opérationnel','algorithme':'Algorithme de prise en charge'};
+const lvl=p=>p>=80?'A':p>=40?'EVA':'NA';
+let mode='login', filt='';
+
+function authForm(msg){
+  app.innerHTML=`<section class="card"><div class="seg" role="group" aria-label="Choix">
+    <button type="button" data-m="login" aria-pressed="${mode==='login'}">Se connecter</button>
+    <button type="button" data-m="signup" aria-pressed="${mode==='signup'}">Créer un compte</button></div>
+   <form id="f">
+    ${mode==='signup'?`<label for="prenom">Prénom<input type="text" id="prenom" required autocomplete="given-name"></label>
+    <label for="nom">Nom<input type="text" id="nom" required autocomplete="family-name"></label>`:''}
+    <label for="email">E-mail<input type="email" id="email" required autocomplete="email"></label>
+    <label for="pw">Mot de passe${mode==='signup'?' (8 caractères minimum)':''}<input type="password" id="pw" required minlength="${mode==='signup'?8:1}" autocomplete="${mode==='signup'?'new-password':'current-password'}"></label>
+    ${mode==='signup'?`<label class="chk" for="prof"><input type="checkbox" id="prof"> Je suis formateur (validation par l'administrateur)</label>`:''}
+    <p class="msg" id="msg" role="status">${msg?esc(msg):''}</p>
+    <button class="btn pri" type="submit">${mode==='signup'?'Créer mon compte':'Se connecter'}</button>
+    ${mode==='login'?'<button class="btn" type="button" id="reset">Mot de passe oublié</button>':''}
+   </form>
+   <p class="muted">Ton compte garde tes résultats : tu peux revoir tes anciens scores et ta progression.</p></section>`;
+  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;authForm()});
+  const f=document.getElementById('f'),m=document.getElementById('msg');
+  const say=(t,err)=>{m.textContent=t;m.className='msg'+(err?' err':'')};
+  const r=document.getElementById('reset');
+  if(r) r.onclick=async()=>{const e=f.email.value.trim();if(!e){say('Indique ton e-mail d\'abord.',1);return}
+    const {error}=await VHP.client.auth.resetPasswordForEmail(e,{redirectTo:location.href});say(error?'Envoi impossible : '+error.message:'Un lien pour changer ton mot de passe t\'a été envoyé.',!!error)};
+  f.onsubmit=async e=>{e.preventDefault();say('Un instant…');
+    const email=f.email.value.trim(),password=f.pw.value;
+    if(mode==='signup'){
+      const {data,error}=await VHP.client.auth.signUp({email,password,options:{emailRedirectTo:location.href,data:{prenom:f.prenom.value.trim(),nom:f.nom.value.trim(),demande_prof:f.prof.checked}}});
+      if(error) return say('Inscription impossible : '+error.message,1);
+      if(!data.session) return say('Compte créé. Ouvre le mail de confirmation que tu viens de recevoir, puis reviens te connecter.');
+      location.reload();
+    } else {
+      const {error}=await VHP.client.auth.signInWithPassword({email,password});
+      if(error) return say(error.message==='Invalid login credentials'?'E-mail ou mot de passe incorrect.':error.message,1);
+      location.reload();
+    }};
+}
+
+async function history(){
+  const p=VHP.profile||{};
+  const {data,error}=await VHP.client.from('results').select('*').eq('user_id',VHP.user.id).order('created_at',{ascending:false}).limit(500);
+  const rows=data||[];
+  const byMod={};rows.forEach(r=>{(byMod[r.module]=byMod[r.module]||[]).push(r)});
+  const pct=r=>r.total?Math.round(r.score/r.total*100):0;
+  const list=filt?rows.filter(r=>r.module===filt):rows;
+  app.innerHTML=`<section class="card"><h2>Bonjour ${esc(p.prenom||'')}</h2>
+   <p class="muted">${esc(VHP.user.email)} · ${p.role==='superadmin'?'Super admin':p.role==='prof'?'Formateur':'Élève'}${p.demande_prof?' · demande formateur en attente de validation':''}</p>
+   <div class="kpis"><div class="kpi"><b>${rows.length}</b><span>tests enregistrés</span></div>
+   ${Object.keys(MOD).filter(k=>byMod[k]).map(k=>{const a=byMod[k],best=Math.max(...a.map(pct)),last=pct(a[0]);return `<div class="kpi"><b>${last} %</b><span>${esc(MOD[k])} · dernier (meilleur ${best} %)</span></div>`}).join('')}</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${p.role==='prof'||p.role==='superadmin'?'<a class="btn pri" href="../admin/" style="text-decoration:none;display:inline-flex;align-items:center">Portail formateur</a>':''}<button class="btn" id="out" type="button">Se déconnecter</button></div></section>
+   <section class="card"><h2>Mes résultats</h2>
+   <div class="filters" role="group" aria-label="Filtrer par module"><button data-f="" aria-pressed="${!filt}">Tout</button>${Object.keys(MOD).filter(k=>byMod[k]).map(k=>`<button data-f="${k}" aria-pressed="${filt===k}">${esc(MOD[k])}</button>`).join('')}</div>
+   ${error?'<p class="msg err">Impossible de charger tes résultats.</p>':list.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Test</th><th>Score</th><th>Niveau</th></tr></thead><tbody>
+   ${list.map(r=>`<tr><td class="n">${new Date(r.created_at).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(MOD[r.module]||r.module)}<br><span class="muted">${esc(r.label)}</span></td><td class="n">${esc(r.score)}/${esc(r.total)} · ${pct(r)} %</td><td><span class="lvl ${lvl(pct(r))}">${lvl(pct(r))}</span></td></tr>`).join('')}
+   </tbody></table></div>`:'<p class="muted">Aucun résultat pour l\'instant. Termine une série ou un examen blanc : ton score s\'enregistrera ici.</p>'}</section>`;
+  document.getElementById('out').onclick=async()=>{await VHP.signOut();location.reload()};
+  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filt=b.dataset.f;history()});
+}
+
+VHP.ready.then(cl=>{
+  if(!cl){app.innerHTML='<section class="card"><h2>Bientôt disponible</h2><p class="muted">Les comptes ne sont pas encore activés sur ce site.</p></section>';return}
+  VHP.user?history():authForm();
+});
+}
+</script>
+</body>
+</html>
