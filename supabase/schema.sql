@@ -83,3 +83,17 @@ grant execute on function public.my_role() to authenticated;
 
 -- APRÈS t'être inscrit sur le site, lance cette ligne avec TON e-mail pour devenir super admin :
 -- update public.profiles set role = 'superadmin', demande_prof = false where email = 'ton.email@exemple.be';
+
+-- Inscription réservée aux adresses @zone-vhp.be
+create or replace function public.check_email_domain() returns trigger
+language plpgsql as
+$$
+begin
+  if lower(new.email) not like '%@zone-vhp.be' then
+    raise exception 'Inscription réservée aux adresses @zone-vhp.be';
+  end if;
+  return new;
+end $$;
+drop trigger if exists check_email_domain on auth.users;
+create trigger check_email_domain before insert or update of email on auth.users
+  for each row execute function public.check_email_domain();
