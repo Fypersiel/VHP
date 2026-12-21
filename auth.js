@@ -69,7 +69,8 @@
 
   var css = 'header{position:relative}.acct{position:absolute;top:18px;right:max(16px,env(safe-area-inset-right,0px));z-index:3;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:8px;background:#fff;color:#2b2d2a;font:600 15px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.2)}' +
     '.acct:hover{background:#f7d627}.acct .dot{width:24px;height:24px;border-radius:50%;background:#d5242e;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}' +
-    '@media (max-width:1200px){.acct{top:14px}}' +
+    '.acct-admin{right:auto;left:50%;transform:translateX(-50%);background:#f7d627}.acct-admin:hover{background:#fff}' +
+    '@media (max-width:1200px){.acct{top:14px}}@media (max-width:700px){.acct-admin{position:static;transform:none;margin:14px 0 0 max(16px,env(safe-area-inset-left,0px))}}' +
     '.vtoast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:60;max-width:min(92vw,460px);background:#3f413e;color:#fff;padding:12px 16px;border-radius:10px;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)}' +
     '.vtoast a{color:#f7d627;font-weight:700}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -85,6 +86,11 @@
     var a = h.querySelector('.acct');
     if (!a) { a = document.createElement('a'); a.className = 'acct'; h.appendChild(a); }
     a.href = base + 'compte/';
+    var ad = h.querySelector('.acct-admin');
+    if (V.user && V.staff && !/\/admin\/?$/.test(location.pathname)) {
+      if (!ad) { ad = document.createElement('a'); ad.className = 'acct acct-admin'; ad.textContent = 'Portail formateur'; h.appendChild(ad); }
+      ad.href = base + 'admin/';
+    } else if (ad) ad.remove();
     if (V.user) {
       var p = V.profile || {}, n = (p.prenom || V.user.email || '?');
       a.innerHTML = '<span class="dot"></span><span></span>';
