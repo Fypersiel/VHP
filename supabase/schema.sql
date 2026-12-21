@@ -243,3 +243,125 @@ create policy "signalements : envoyer" on public.reports for insert to authentic
 create policy "signalements : lecture staff" on public.reports for select to authenticated using (public.my_role() in ('prof','superadmin'));
 create policy "signalements : traiter staff" on public.reports for update to authenticated using (public.my_role() in ('prof','superadmin'));
 grant select, insert, update on public.reports to authenticated;
+-- ===================== Classes =====================
+create table if not exists public.classes (
+  id uuid primary key default gen_random_uuid(),
+  nom text not null,
+  code text not null unique,
+  archived boolean not null default false,
+  archived_at timestamptz,
+  created_by uuid default auth.uid() references auth.users on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.class_members (
+  class_id uuid not null references public.classes on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (class_id, user_id)
+);
+create index if not exists class_members_user on public.class_members (user_id);
+create table if not exists public.class_visibility (
+  class_id uuid not null references public.classes on delete cascade,
+  key text not null,
+  visible boolean not null default true,
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users on delete set null,
+  primary key (class_id, key)
+);
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as
+$$ select coalesce(public.my_role() in ('prof','superadmin'), false) $$;
+create or replace function public.in_class(c uuid) returns boolean
+language sql stable security definer set search_path = public as
+$$ select exists (select 1 from public.class_members where class_id = c and user_id = auth.uid()) $$;
+grant execute on function public.is_staff() to authenticated;
+grant execute on function public.in_class(uuid) to authenticated;
+
+alter table public.classes enable row level security;
+alter table public.class_members enable row level security;
+alter table public.class_visibility enable row level security;
+create policy "classes : lecture staff ou membre" on public.classes for select to authenticated using (public.is_staff() or public.in_class(id));
+create policy "classes : création staff" on public.classes for insert to authenticated with check (public.is_staff());
+create policy "classes : modif staff" on public.classes for update to authenticated using (public.is_staff());
+create policy "membres : lecture soi ou staff" on public.class_members for select to authenticated using (user_id = auth.uid() or public.is_staff());
+create policy "membres : ajout staff" on public.class_members for insert to authenticated with check (public.is_staff());
+create policy "membres : retrait staff" on public.class_members for delete to authenticated using (public.is_staff());
+create policy "ouvertures : lecture staff ou membre" on public.class_visibility for select to authenticated using (public.is_staff() or public.in_class(class_id));
+create policy "ouvertures : ajout staff" on public.class_visibility for insert to authenticated with check (public.is_staff());
+create policy "ouvertures : modif staff" on public.class_visibility for update to authenticated using (public.is_staff());
+grant select, insert, update on public.classes to authenticated;
+grant select, insert, delete on public.class_members to authenticated;
+grant select, insert, update on public.class_visibility to authenticated;
+
+-- L'élève rejoint sa classe avec le code (il quitte alors son ancienne classe en cours)
+create or replace function public.join_class(c text) returns text
+language plpgsql security definer set search_path = public as $$
+declare k public.classes;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise'; end if;
+  select * into k from public.classes where code = upper(trim(c)) and not archived;
+  if k.id is null then raise exception 'Code de classe inconnu ou formation terminée'; end if;
+  delete from public.class_members m using public.classes x
+    where m.class_id = x.id and not x.archived and m.user_id = auth.uid() and x.id <> k.id;
+  insert into public.class_members (class_id, user_id) values (k.id, auth.uid()) on conflict do nothing;
+  return k.nom;
+end $$;
+-- Le formateur place quelqu'un dans une classe (cid null = sans classe)
+create or replace function public.set_class(uid uuid, cid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'Réservé aux formateurs'; end if;
+  if cid is not null and not exists (select 1 from public.classes where id = cid and not archived) then raise exception 'Classe introuvable ou terminée'; end if;
+  delete from public.class_members m using public.classes x
+    where m.class_id = x.id and not x.archived and m.user_id = uid and x.id is distinct from cid;
+  if cid is not null then insert into public.class_members (class_id, user_id) values (cid, uid) on conflict do nothing; end if;
+end $$;
+revoke execute on function public.join_class(text) from public, anon;
+revoke execute on function public.set_class(uuid, uuid) from public, anon;
+grant execute on function public.join_class(text) to authenticated;
+grant execute on function public.set_class(uuid, uuid) to authenticated;
+
+-- Masquer un module pour tout le monde : super admin seulement. Les thèmes s'ouvrent maintenant par classe.
+drop policy if exists "visibilité : ajout staff" on public.visibility;
+drop policy if exists "visibilité : modif staff" on public.visibility;
+create policy "visibilité : ajout super admin" on public.visibility for insert to authenticated with check (public.my_role() = 'superadmin');
+create policy "visibilité : modif super admin" on public.visibility for update to authenticated using (public.my_role() = 'superadmin');
+delete from public.visibility where key like 'pompier:%';
+
+-- ===================== Réinitialisation du mot de passe par un formateur =====================
+alter table public.profiles add column if not exists must_change_pw boolean not null default false;
+create table if not exists public.password_resets (
+  id bigint generated always as identity primary key,
+  user_id uuid references auth.users on delete cascade,
+  by uuid default auth.uid() references auth.users on delete set null,
+  by_name text,
+  at timestamptz not null default now()
+);
+alter table public.password_resets enable row level security;
+create policy "réinitialisations : lecture staff" on public.password_resets for select to authenticated using (public.is_staff());
+grant select on public.password_resets to authenticated;
+
+create or replace function public.reset_password(uid uuid) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare r public.role_t; target public.role_t; pw text; nm text;
+begin
+  r := public.my_role();
+  if r is null or r not in ('prof','superadmin') then raise exception 'Réservé aux formateurs'; end if;
+  if uid = auth.uid() then raise exception 'Pour ton propre compte, utilise « Mot de passe oublié »'; end if;
+  select role into target from public.profiles where id = uid;
+  if target is null then raise exception 'Compte introuvable'; end if;
+  if target <> 'eleve' and r <> 'superadmin' then raise exception 'Seul le super admin peut réinitialiser le mot de passe d''un formateur'; end if;
+  pw := 'Vhp-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
+  update auth.users set encrypted_password = extensions.crypt(pw, extensions.gen_salt('bf')), updated_at = now() where id = uid;
+  update public.profiles set must_change_pw = true where id = uid;
+  select trim(coalesce(prenom,'') || ' ' || coalesce(nom,'')) into nm from public.profiles where id = auth.uid();
+  insert into public.password_resets (user_id, by, by_name) values (uid, auth.uid(), nm);
+  return pw;
+end $$;
+create or replace function public.pw_changed() returns void
+language sql security definer set search_path = public as
+$$ update public.profiles set must_change_pw = false where id = auth.uid() $$;
+revoke execute on function public.reset_password(uuid) from public, anon;
+revoke execute on function public.pw_changed() from public, anon;
+grant execute on function public.reset_password(uuid) to authenticated;
+grant execute on function public.pw_changed() to authenticated;

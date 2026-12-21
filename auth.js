@@ -29,7 +29,9 @@
   };
   V.vis = {};
   V.staff = false;
-  V.visible = function (key) { return V.staff || V.vis[key] !== false; };
+  V.cvis = {}; V.cls = null;
+  /* Visible pour moi : formateur = tout ; sinon pas masqué pour tout le monde, et ouvert dans ma classe si j'en ai une */
+  V.visible = function (key) { return V.staff || (V.vis[key] !== false && (!V.cls || V.cvis[key] !== false)); };
   V.domain = DOMAIN;
   V.allowed = function (u) { return !!(u && u.email && u.email.toLowerCase().slice(-DOMAIN.length) === DOMAIN); };
 
@@ -134,9 +136,20 @@
       return V.client.from('profiles').select('*').eq('id', V.user.id).single().then(function (p) {
         V.profile = p.data || null;
         V.staff = !!(V.profile && (V.profile.role === 'prof' || V.profile.role === 'superadmin'));
-        return V.client.from('visibility').select('key,visible');
-      }).then(function (r) {
-        (r && r.data || []).forEach(function (x) { V.vis[x.key] = x.visible; });
+        /* Mot de passe provisoire donné par un formateur : il faut en choisir un nouveau */
+        if (V.profile && V.profile.must_change_pw && !/\/compte\/?$/.test(location.pathname)) { location.replace(base + 'compte/?pw=1'); return new Promise(function () {}); }
+        return Promise.all([
+          V.client.from('visibility').select('key,visible'),
+          V.staff ? null : V.client.from('class_members').select('class_id, classes(id,nom,archived)').eq('user_id', V.user.id)
+        ]);
+      }).then(function (rr) {
+        (rr[0] && rr[0].data || []).forEach(function (x) { if (!/^pompier:/.test(x.key)) V.vis[x.key] = x.visible; });
+        var act = (rr[1] && rr[1].data || []).map(function (m) { return m.classes; }).filter(function (c) { return c && !c.archived; })[0];
+        V.cls = act ? { id: act.id, nom: act.nom } : null;
+        return V.cls ? V.client.from('class_visibility').select('key,visible').eq('class_id', V.cls.id).then(function (r) {
+          (r.data || []).forEach(function (x) { V.cvis[x.key] = x.visible; });
+        }) : null;
+      }).then(function () {
         /* Compteur de connexions : une visite au plus toutes les 30 minutes */
         var k = 'vhp_last_login_' + V.user.id, last = 0;
         try { last = +localStorage.getItem(k) || 0; } catch (e) {}

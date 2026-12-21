@@ -66,24 +66,34 @@ const ROLE={eleve:'Élève',prof:'Formateur',superadmin:'Super admin'};
 const pct=r=>r.total?Math.round(r.score/r.total*100):0;
 const lvl=p=>p>=80?'A':p>=40?'EVA':'NA';
 const dt=d=>new Date(d).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'});
-let LG=[],P=[],R=[],tab='eleves',F={q:'',mod:'',days:'30'},VIS={};
+let LG=[],P=[],R=[],tab='eleves',F={q:'',mod:'',days:'30',cls:''},VIS={},CL=[],CM=[],PR=[],CQ='',ARM='';
 const who=id=>P.find(p=>p.id===id)||{};
+const LGall=()=>LG;
 const fullname=p=>((p.prenom||'')+' '+(p.nom||'')).trim()||p.email||'—';
+const activeCls=()=>CL.filter(c=>!c.archived);
+const clsOf=uid=>{const ids=CM.filter(m=>m.user_id===uid).map(m=>m.class_id);return activeCls().find(c=>ids.includes(c.id))||null};
+const inCls=uid=>!F.cls||(F.cls==='_none'?!clsOf(uid):CM.some(m=>m.user_id===uid&&m.class_id===F.cls));
+const clsSel=()=>`<select id="cls" aria-label="Classe"><option value="">Toutes les classes</option><option value="_none" ${F.cls==='_none'?'selected':''}>Sans classe</option>${CL.map(c=>`<option value="${c.id}" ${F.cls===c.id?'selected':''}>${esc(c.nom)}${c.archived?' (terminée)':''}</option>`).join('')}</select>`;
 
 async function load(){
   VHP.client.from('logins').select('user_id,at').gte('at',new Date(Date.now()-90*864e5).toISOString()).order('at',{ascending:false}).limit(20000).then(x=>{LG=x.data||[];if(tab==='connexions')draw()});
   const [p,r,v]=await Promise.all([VHP.client.from('profiles').select('*').order('nom'),VHP.client.from('results').select('*').order('created_at',{ascending:false}).limit(5000),VHP.client.from('visibility').select('*')]);
-  P=p.data||[];R=r.data||[];VIS={};(v.data||[]).forEach(x=>VIS[x.key]=x);draw();loadSessions();
+  P=p.data||[];R=r.data||[];VIS={};(v.data||[]).forEach(x=>VIS[x.key]=x);await loadClasses();draw();loadSessions();
+}
+async function loadClasses(){
+  const [c,m,v,pr]=await Promise.all([VHP.client.from('classes').select('*').order('created_at',{ascending:false}),VHP.client.from('class_members').select('*'),VHP.client.from('class_visibility').select('*'),VHP.client.from('password_resets').select('*').order('at',{ascending:false}).limit(30)]);
+  CL=c.data||[];CM=m.data||[];PR=pr.data||[];CL.forEach(k=>{k.vis={};(v.data||[]).filter(x=>x.class_id===k.id).forEach(x=>k.vis[x.key]=x.visible)});
 }
 function filtered(){
   const since=F.days?Date.now()-F.days*864e5:0,q=F.q.toLowerCase();
-  return R.filter(r=>(!F.mod||r.module===F.mod)&&(!since||new Date(r.created_at)>=since)&&(!q||fullname(who(r.user_id)).toLowerCase().includes(q)||(who(r.user_id).email||'').toLowerCase().includes(q)));
+  return R.filter(r=>inCls(r.user_id)&&(!F.mod||r.module===F.mod)&&(!since||new Date(r.created_at)>=since)&&(!q||fullname(who(r.user_id)).toLowerCase().includes(q)||(who(r.user_id).email||'').toLowerCase().includes(q)));
 }
 function draw(){
   const sup=VHP.profile.role==='superadmin',dem=P.filter(p=>p.demande_prof);
-  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button><button data-t="enligne" aria-pressed="${tab==='enligne'}">Modules en ligne</button><button data-t="sessions" aria-pressed="${tab==='sessions'}">Sessions QR</button><button data-t="connexions" aria-pressed="${tab==='connexions'}">Connexions</button><button data-t="questions" aria-pressed="${tab==='questions'}">Questions</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
-  if(tab!=='comptes'&&tab!=='enligne'&&tab!=='sessions'&&tab!=='connexions'&&tab!=='questions') h+=`<section class="card"><div class="bar">
+  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button><button data-t="classes" aria-pressed="${tab==='classes'}">Classes</button>${sup?`<button data-t="enligne" aria-pressed="${tab==='enligne'}">Modules en ligne</button>`:''}<button data-t="sessions" aria-pressed="${tab==='sessions'}">Sessions QR</button><button data-t="connexions" aria-pressed="${tab==='connexions'}">Connexions</button><button data-t="questions" aria-pressed="${tab==='questions'}">Questions</button><button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${sup&&dem.length?`<span class="pill">${dem.length}</span>`:''}</button></div>`;
+  if(tab==='eleves'||tab==='resultats') h+=`<section class="card"><div class="bar">
     <input id="q" type="search" placeholder="Rechercher un nom" value="${esc(F.q)}" aria-label="Rechercher un nom">
+    ${clsSel()}
     <select id="mod" aria-label="Module"><option value="">Tous les modules</option>${Object.keys(MOD).map(k=>`<option value="${k}" ${F.mod===k?'selected':''}>${MOD[k]}</option>`).join('')}</select>
     <select id="days" aria-label="Période">${[['1','Aujourd\'hui'],['7','7 derniers jours'],['30','30 derniers jours'],['','Tout']].map(([v,t])=>`<option value="${v}" ${F.days===v?'selected':''}>${t}</option>`).join('')}</select>
     <button class="btn" id="csv">Exporter (CSV)</button><button class="btn" id="rl">Actualiser</button></div></section>`;
@@ -100,18 +110,13 @@ function draw(){
   if(tab==='sessions') h+=sessionsHTML();
   if(tab==='connexions') h+=loginsHTML();
   if(tab==='questions') h+='<div id="qed"></div>';
-  if(tab==='enligne'){
+  if(tab==='enligne'&&sup){
     const row=(k,n)=>{const on=!VIS[k]||VIS[k].visible!==false,u=VIS[k]&&VIS[k].updated_at;
       return `<tr><td><b>${esc(n)}</b>${u?`<br><span class="muted">modifié le ${dt(u)}</span>`:''}</td><td><button class="tog ${on?'on':''}" data-vis="${k}" data-on="${on?1:0}" aria-pressed="${on}">${on?'En ligne':'Masqué'}</button></td></tr>`};
-    h+=`<section class="card"><h2>Modules</h2><p class="muted">Un module masqué disparaît de l'accueil des élèves. Toi et les formateurs le voyez toujours.</p><div class="scroll"><table><tbody>${VHP.MODULES.map(m=>row(m.k,m.n)).join('')}</tbody></table></div></section>
-    <section class="card"><h2>Thèmes de l'examen pompier</h2><p class="muted">Ouvre les thèmes au fur et à mesure de la matière vue en classe. Ils s'appliquent au QCM Cadre de base et au Test opérationnel.</p>
-    <div class="bar"><button class="btn" data-all="1">Tout mettre en ligne</button><button class="btn" data-all="0">Tout masquer</button></div>
-    <div class="scroll"><table><tbody>${VHP.THEMES.map((m,i)=>row(m.k,(i+1)+'. '+m.n)).join('')}</tbody></table></div></section>`;
+    h+=`<section class="card"><h2>Modules pour tout le monde</h2><p class="muted">Un module masqué ici disparaît pour tous les élèves et tous les agents, par exemple pendant des travaux. Les formateurs le voient toujours. Les thèmes s'ouvrent par classe, dans l'onglet Classes.</p><div class="scroll"><table><tbody>${VHP.MODULES.map(m=>row(m.k,m.n)).join('')}</tbody></table></div></section>`;
   }
-  if(tab==='comptes'&&sup){
-    h+=`<section class="card"><h2>Demandes formateur</h2>${dem.length?`<div class="scroll"><table><tbody>${dem.map(p=>`<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td class="n">${dt(p.created_at)}</td><td><div class="bar"><button class="btn pri" data-role="prof" data-id="${p.id}">Valider formateur</button><button class="btn" data-role="eleve" data-id="${p.id}">Refuser</button></div></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucune demande en attente.</p>'}</section>
-    <section class="card"><h2>Tous les comptes</h2><div class="scroll"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Inscrit le</th><th>Rôle</th></tr></thead><tbody>${P.map(p=>`<tr><td>${esc(fullname(p))}</td><td>${esc(p.email)}</td><td class="n">${dt(p.created_at)}</td><td>${p.id===VHP.user.id?ROLE[p.role]:`<select data-id="${p.id}" aria-label="Rôle de ${esc(fullname(p))}">${Object.keys(ROLE).map(k=>`<option value="${k}" ${p.role===k?'selected':''}>${ROLE[k]}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div></section>`;
-  }
+  if(tab==='classes') h+=classesHTML();
+  if(tab==='comptes') h+=comptesHTML(sup,dem);
   app.innerHTML=h;
   app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});
   const q=document.getElementById('q');if(q){q.oninput=()=>{F.q=q.value;clearTimeout(q.t);q.t=setTimeout(()=>{draw();const n=document.getElementById('q');n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
@@ -119,20 +124,122 @@ function draw(){
     document.getElementById('rl').onclick=load;document.getElementById('csv').onclick=()=>csv(filtered())}
   if(tab==='sessions') bindSessions();
   if(tab==='questions'&&window.QED) QED.mount(document.getElementById('qed'));
+  if(tab==='classes') bindClasses();
+  if(tab==='comptes') bindComptes();
+  const cs=document.getElementById('cls');if(cs)cs.onchange=e=>{F.cls=e.target.value;draw()};
   app.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>setRole(b.dataset.id,b.dataset.role));
   app.querySelectorAll('[data-vis]').forEach(b=>b.onclick=()=>setVis([b.dataset.vis],b.dataset.on!=='1'));
-  app.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>setVis(VHP.THEMES.map(m=>m.k),b.dataset.all==='1'));
+}
+/* ---------- Classes ---------- */
+const TH_KEYS=()=>VHP.THEMES.map(t=>t.k);
+function classesHTML(){
+  const act=activeCls(),old=CL.filter(c=>c.archived);
+  const tog=(c,k,n)=>{const on=c.vis[k]!==false;return `<button class="tog ${on?'on':''}" data-cv="${c.id}" data-k="${k}" data-on="${on?1:0}" aria-pressed="${on}" title="${esc(n)}">${on?'Ouvert':'Fermé'}</button>`};
+  let h=`<section class="card"><h2>Nouvelle classe</h2><p class="muted">Les élèves rejoignent la classe avec son code ou son QR code, depuis « Mon compte ». Les thèmes pompier sont fermés au départ : ouvre-les au rythme de la formation. Les agents sans classe voient tout.</p>
+   <div class="bar"><input id="c-nom" placeholder="Ex. Promotion SP 2027 – Verviers" aria-label="Nom de la classe" style="flex:1 1 280px"><button class="btn pri" id="c-go">Créer la classe</button></div></section>`;
+  if(!act.length) h+=`<section class="card"><p class="muted">Aucune classe en cours.</p></section>`;
+  act.forEach(c=>{
+    const mem=CM.filter(m=>m.class_id===c.id).map(m=>who(m.user_id)).filter(p=>p.id).sort((a,b)=>fullname(a).localeCompare(fullname(b),'fr'));
+    const cand=P.filter(p=>p.role==='eleve'&&!mem.some(m=>m.id===p.id)).sort((a,b)=>fullname(a).localeCompare(fullname(b),'fr'));
+    const open=TH_KEYS().filter(k=>c.vis[k]!==false).length;
+    h+=`<section class="card"><div class="bar" style="justify-content:space-between"><h2>${esc(c.nom)}</h2><span class="muted">Code <b style="font-size:20px;letter-spacing:.12em;color:var(--redink)">${esc(c.code)}</b> · créée le ${dt(c.created_at)}</span></div>
+     <div class="bar"><button class="btn pri" data-cqr="${c.id}">Afficher le QR code</button><button class="btn" data-cres="${c.id}">Voir les résultats</button>
+     <button class="btn" data-carch="${c.id}">${ARM===c.id?'Confirmer : formation terminée':'Formation terminée'}</button></div>
+     ${ARM===c.id?'<p class="muted">La classe sera archivée. Ses élèves deviennent des agents sans classe et voient tout. Leurs résultats sont gardés. Clique encore une fois pour confirmer.</p>':''}
+     <details><summary><b>Thèmes et modules ouverts</b> <span class="muted">(${open}/8 thèmes)</span></summary><div class="scroll"><table><tbody>
+      ${VHP.THEMES.map((t,i)=>`<tr><td>${i+1}. ${esc(t.n)}</td><td>${tog(c,t.k,t.n)}</td></tr>`).join('')}
+      ${VHP.MODULES.map(m=>`<tr><td><b>${esc(m.n)}</b></td><td>${tog(c,m.k,m.n)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="bar"><button class="btn" data-call="${c.id}" data-v="1">Ouvrir tous les thèmes</button><button class="btn" data-call="${c.id}" data-v="0">Fermer tous les thèmes</button></div></details>
+     <details ${mem.length?'':'open'}><summary><b>Élèves</b> <span class="muted">(${mem.length})</span></summary>
+      ${mem.length?`<div class="scroll"><table><tbody>${mem.map(p=>`<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td><button class="btn" data-cout="${p.id}">Retirer de la classe</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Personne pour l\u2019instant.</p>'}
+      ${cand.length?`<div class="bar"><select data-cadd-sel="${c.id}" aria-label="Élève à ajouter"><option value="">Ajouter un élève…</option>${cand.map(p=>`<option value="${p.id}">${esc(fullname(p))}${clsOf(p.id)?' (classe '+esc(clsOf(p.id).nom)+')':''}</option>`).join('')}</select><button class="btn" data-cadd="${c.id}">Ajouter</button></div>`:''}</details></section>`;
+  });
+  if(old.length) h+=`<section class="card"><h2>Classes terminées</h2><div class="scroll"><table><tbody>${old.map(c=>`<tr><td><b>${esc(c.nom)}</b><br><span class="muted">${CM.filter(m=>m.class_id===c.id).length} élève(s) · terminée le ${c.archived_at?dt(c.archived_at):'—'}</span></td><td><button class="btn" data-cres="${c.id}">Voir les résultats</button></td></tr>`).join('')}</tbody></table></div></section>`;
+  return h;
+}
+function bindClasses(){
+  const g=id=>document.getElementById(id);
+  g('c-go').onclick=createClass;g('c-nom').onkeydown=e=>{if(e.key==='Enter')createClass()};
+  app.querySelectorAll('[data-cv]').forEach(b=>b.onclick=()=>setCVis(b.dataset.cv,[b.dataset.k],b.dataset.on!=='1'));
+  app.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>setCVis(b.dataset.call,TH_KEYS(),b.dataset.v==='1'));
+  app.querySelectorAll('[data-cqr]').forEach(b=>b.onclick=()=>classQR(CL.find(c=>c.id===b.dataset.cqr)));
+  app.querySelectorAll('[data-cres]').forEach(b=>b.onclick=()=>{F.cls=b.dataset.cres;F.days='';tab='eleves';draw()});
+  app.querySelectorAll('[data-carch]').forEach(b=>b.onclick=()=>{if(ARM!==b.dataset.carch){ARM=b.dataset.carch;draw();return}archiveClass(b.dataset.carch)});
+  app.querySelectorAll('[data-cout]').forEach(b=>b.onclick=()=>setClass(b.dataset.cout,null));
+  app.querySelectorAll('[data-cadd]').forEach(b=>b.onclick=()=>{const v=app.querySelector(`[data-cadd-sel="${b.dataset.cadd}"]`).value;if(v)setClass(v,b.dataset.cadd)});
+  app.querySelectorAll('details').forEach((d,i)=>{const k='det'+i;d.ontoggle=()=>{OPEN[k]=d.open};if(OPEN[k]!=null)d.open=OPEN[k]});
+}
+const OPEN={};
+async function createClass(){
+  const nom=document.getElementById('c-nom').value.trim();if(!nom){VHP.toast('Donne un nom à la classe.');return}
+  for(let i=0;i<5;i++){
+    const {data,error}=await VHP.client.from('classes').insert({nom,code:genCode()}).select().single();
+    if(!error){await VHP.client.from('class_visibility').upsert(TH_KEYS().map(key=>({class_id:data.id,key,visible:false})));await loadClasses();draw();VHP.toast('Classe créée. Code : '+esc(data.code),4000);return}
+    if(!/duplicate|unique/i.test(error.message)){VHP.toast('Création impossible : '+esc(error.message));return}
+  }
+}
+async function setCVis(cid,keys,on){const {error}=await VHP.client.from('class_visibility').upsert(keys.map(key=>({class_id:cid,key,visible:on,updated_at:new Date().toISOString(),updated_by:VHP.user.id})));
+  if(error){VHP.toast('Modification impossible : '+esc(error.message));return}await loadClasses();draw()}
+async function setClass(uid,cid){const {error}=await VHP.client.rpc('set_class',{uid,cid});if(error){VHP.toast('Impossible : '+esc(error.message));return}
+  VHP.toast(cid?'Élève ajouté à la classe.':'Élève retiré de la classe.',2000);await loadClasses();draw()}
+async function archiveClass(id){ARM='';const {error}=await VHP.client.from('classes').update({archived:true,archived_at:new Date().toISOString()}).eq('id',id);
+  if(error){VHP.toast('Impossible : '+esc(error.message));return}VHP.toast('Formation terminée : la classe est archivée.',3000);await loadClasses();draw()}
+async function classQR(c){
+  if(!c)return;await loadQR().catch(()=>{});
+  const url=VHP.base+'compte/?classe='+encodeURIComponent(c.code);let qr='';
+  if(window.qrcode){const q=qrcode(0,'M');q.addData(url);q.make();qr=q.createSvgTag({cellSize:8,margin:2,scalable:true})}
+  let o=document.getElementById('live');if(!o){o=document.createElement('div');o.id='live';document.body.appendChild(o)}
+  o.innerHTML=`<div class="lv-top"><b>${esc(c.nom)}</b><span>Rejoindre la classe</span><div class="bar"><button class="btn" id="lv-fs">Plein écran</button><button class="btn pri" id="lv-x">Fermer</button></div></div>
+   <div class="lv-body" style="grid-template-columns:1fr"><div class="lv-qr" style="max-width:560px;justify-self:center"><div class="qr">${qr||'<p>QR code indisponible</p>'}</div><p class="lv-code">Code : <b>${esc(c.code)}</b></p><p class="lv-url">${esc(url)}</p><p class="muted">Scanne avec l'appareil photo, connecte-toi avec ton adresse @zone-vhp.be : tu rejoins la classe. Ou entre le code dans « Mon compte ».</p></div></div>`;
+  const close=()=>{o.remove();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+  document.getElementById('lv-x').onclick=close;
+  document.getElementById('lv-fs').onclick=()=>{(o.requestFullscreen?o.requestFullscreen():Promise.reject()).catch(()=>{})};
+}
+/* ---------- Comptes ---------- */
+let RST='';
+function comptesHTML(sup,dem){
+  let h='';
+  if(sup) h+=`<section class="card"><h2>Demandes formateur</h2>${dem.length?`<div class="scroll"><table><tbody>${dem.map(p=>`<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td class="n">${dt(p.created_at)}</td><td><div class="bar"><button class="btn pri" data-role="prof" data-id="${p.id}">Valider formateur</button><button class="btn" data-role="eleve" data-id="${p.id}">Refuser</button></div></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucune demande en attente.</p>'}</section>`;
+  const q=CQ.toLowerCase(),L=P.filter(p=>inCls(p.id)&&(!q||fullname(p).toLowerCase().includes(q)||(p.email||'').toLowerCase().includes(q)));
+  const act=activeCls();
+  h+=`<section class="card"><h2>Comptes</h2><p class="muted">Un élève a oublié son mot de passe ? « Nouveau mot de passe » lui donne un mot de passe provisoire ; il en choisira un nouveau à sa connexion.</p>
+   <div class="bar"><input id="cq" type="search" placeholder="Rechercher un nom" value="${esc(CQ)}" aria-label="Rechercher un compte">${clsSel()}</div>
+   <div class="scroll"><table><thead><tr><th>Nom</th><th>Inscrit le</th><th>Classe</th><th>Rôle</th><th></th></tr></thead><tbody>${L.map(p=>{
+    const me=p.id===VHP.user.id,c=clsOf(p.id),canPw=!me&&(p.role==='eleve'||sup);
+    return `<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td class="n">${dt(p.created_at)}</td>
+     <td>${p.role==='eleve'?`<select data-pcls="${p.id}" aria-label="Classe de ${esc(fullname(p))}"><option value="">Sans classe</option>${act.map(k=>`<option value="${k.id}" ${c&&c.id===k.id?'selected':''}>${esc(k.nom)}</option>`).join('')}</select>`:'<span class="muted">—</span>'}</td>
+     <td>${sup&&!me?`<select data-id="${p.id}" aria-label="Rôle de ${esc(fullname(p))}">${Object.keys(ROLE).map(k=>`<option value="${k}" ${p.role===k?'selected':''}>${ROLE[k]}</option>`).join('')}</select>`:ROLE[p.role]}</td>
+     <td>${canPw?`<button class="btn" data-rst="${p.id}">${RST===p.id?'Confirmer':'Nouveau mot de passe'}</button>`:''}</td></tr>`}).join('')}</tbody></table></div></section>`;
+  if(PR.length) h+=`<section class="card"><h2>Mots de passe réinitialisés</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Compte</th><th>Par</th></tr></thead><tbody>${PR.map(x=>`<tr><td class="n">${dt(x.at)}</td><td>${esc(fullname(who(x.user_id)))}</td><td>${esc(x.by_name||'—')}</td></tr>`).join('')}</tbody></table></div></section>`;
+  return h;
+}
+function bindComptes(){
+  const q=document.getElementById('cq');q.oninput=()=>{CQ=q.value;clearTimeout(q.t);q.t=setTimeout(()=>{draw();const n=document.getElementById('cq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
   app.querySelectorAll('select[data-id]').forEach(s=>s.onchange=()=>setRole(s.dataset.id,s.value));
+  app.querySelectorAll('[data-pcls]').forEach(s=>s.onchange=()=>setClass(s.dataset.pcls,s.value||null));
+  app.querySelectorAll('[data-rst]').forEach(b=>b.onclick=()=>{if(RST!==b.dataset.rst){RST=b.dataset.rst;draw();return}resetPw(b.dataset.rst)});
+}
+async function resetPw(uid){
+  RST='';const p=who(uid);const {data,error}=await VHP.client.rpc('reset_password',{uid});
+  if(error){VHP.toast('Impossible : '+esc(error.message));draw();return}
+  let o=document.getElementById('live');if(!o){o=document.createElement('div');o.id='live';document.body.appendChild(o)}
+  o.innerHTML=`<div class="lv-top"><b>Mot de passe provisoire</b><div class="bar"><button class="btn pri" id="lv-x">Fermer</button></div></div>
+   <div class="lv-body" style="grid-template-columns:1fr"><div class="lv-qr" style="max-width:560px;justify-self:center"><p>Pour <b>${esc(fullname(p))}</b><br><span class="muted">${esc(p.email)}</span></p>
+   <p class="lv-code"><b id="tmp">${esc(data)}</b></p><button class="btn" id="cp">Copier</button>
+   <p class="muted">Donne-le à l'élève (en main propre ou par message). À sa connexion, il devra choisir son propre mot de passe. Ce mot de passe provisoire ne sera plus affiché ensuite.</p></div></div>`;
+  document.getElementById('lv-x').onclick=()=>{o.remove();loadClasses().then(draw)};
+  document.getElementById('cp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(data).then(()=>VHP.toast('Copié.',1500))};
 }
 /* ---------- Connexions ---------- */
 function loginsHTML(){
+  const LG=LGall().filter(x=>inCls(x.user_id));
   const now=Date.now(),day=864e5,d0=new Date();d0.setHours(0,0,0,0);
   const cnt=ms=>LG.filter(x=>new Date(x.at)>=ms).length,users=ms=>new Set(LG.filter(x=>new Date(x.at)>=ms).map(x=>x.user_id)).size;
   const days=[];for(let i=13;i>=0;i--){const a=new Date(d0.getTime()-i*day),b=new Date(a.getTime()+day);days.push({d:a,n:LG.filter(x=>{const t=new Date(x.at);return t>=a&&t<b}).length})}
   const mx=Math.max(1,...days.map(x=>x.n));
   const by={};LG.forEach(x=>{const o=by[x.user_id]||(by[x.user_id]={n7:0,n30:0,n90:0,last:x.at});const t=new Date(x.at).getTime();o.n90++;if(t>=now-30*day)o.n30++;if(t>=now-7*day)o.n7++;if(x.at>o.last)o.last=x.at});
   const ids=P.map(p=>p.id).sort((a,b)=>((by[b]||{}).last||'').localeCompare((by[a]||{}).last||''));
-  return `<section class="card"><h2>Connexions</h2><p class="muted">Une connexion = une visite du site par une personne connectée (au plus une toutes les 30 minutes).</p>
+  return `<section class="card"><h2>Connexions</h2><div class="bar">${clsSel()}</div><p class="muted">Une connexion = une visite du site par une personne connectée (au plus une toutes les 30 minutes).</p>
    <div class="kpis"><div class="kpi"><b>${cnt(d0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${cnt(new Date(now-7*day))}</b><span>7 derniers jours</span></div><div class="kpi"><b>${cnt(new Date(now-30*day))}</b><span>30 derniers jours</span></div><div class="kpi"><b>${users(new Date(now-7*day))}</b><span>personnes actives sur 7 jours</span></div><div class="kpi"><b>${P.length}</b><span>comptes au total</span></div></div>
    <div class="days">${days.map(x=>`<div class="dr"><span>${x.d.toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'numeric'})}</span><i style="width:${x.n/mx*100}%"></i><b>${x.n}</b></div>`).join('')}</div></section>
    <section class="card"><h2>Par personne</h2><div class="scroll"><table><thead><tr><th>Nom</th><th>Rôle</th><th>7 j</th><th>30 j</th><th>90 j</th><th>Dernière connexion</th></tr></thead><tbody>${ids.map(id=>{const p=who(id),o=by[id]||{};return `<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td>${ROLE[p.role]||''}</td><td class="n">${o.n7||0}</td><td class="n">${o.n30||0}</td><td class="n">${o.n90||0}</td><td class="n">${o.last?dt(o.last):'<span class="muted">jamais</span>'}</td></tr>`}).join('')}</tbody></table></div></section>`;

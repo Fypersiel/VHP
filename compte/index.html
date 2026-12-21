@@ -59,6 +59,45 @@ const lvl=p=>p>=80?'A':p>=40?'EVA':'NA';
 let mode='login', filt='';
 const ret=new URLSearchParams(location.search).get('r');
 const back=()=>{ if(ret&&ret.startsWith('/')&&!ret.startsWith('//')) location.href=ret; else location.reload(); };
+/* Code de classe venant du QR code : gardé jusqu'à la connexion */
+const qsClasse=(new URLSearchParams(location.search).get('classe')||'').trim().toUpperCase();
+if(qsClasse){try{sessionStorage.setItem('vhp_join',qsClasse)}catch(e){}}
+const pending=()=>{try{return sessionStorage.getItem('vhp_join')||''}catch(e){return ''}};
+const recovery=/type=recovery/.test(location.hash);
+
+function pwForm(msg){
+  app.innerHTML=`<section class="card"><h2>Choisis ton nouveau mot de passe</h2>
+   <p class="muted">${recovery?'Tu as demandé à changer ton mot de passe.':'Un formateur t\'a donné un mot de passe provisoire. Choisis maintenant ton propre mot de passe.'}</p>
+   <form id="pf"><label for="p1">Nouveau mot de passe (8 caractères minimum)<input type="password" id="p1" required minlength="8" autocomplete="new-password"></label>
+   <label for="p2">Encore une fois<input type="password" id="p2" required minlength="8" autocomplete="new-password"></label>
+   <p class="msg" id="pm" role="status">${msg?esc(msg):''}</p><button class="btn pri" type="submit">Enregistrer</button></form></section>`;
+  const f=document.getElementById('pf'),m=document.getElementById('pm');
+  f.onsubmit=async e=>{e.preventDefault();
+    if(f.p1.value.length<8){m.textContent='8 caractères minimum.';m.className='msg err';return}
+    if(f.p1.value!==f.p2.value){m.textContent='Les deux mots de passe ne sont pas identiques.';m.className='msg err';return}
+    m.textContent='Un instant…';m.className='msg';
+    const {error}=await VHP.client.auth.updateUser({password:f.p1.value});
+    if(error){m.textContent='Impossible : '+(/different from the old/i.test(error.message)?'choisis un mot de passe différent du provisoire.':error.message);m.className='msg err';return}
+    await VHP.client.rpc('pw_changed');if(VHP.profile)VHP.profile.must_change_pw=false;
+    VHP.toast('Mot de passe enregistré.',2500);
+    window.history.replaceState(null,'',location.pathname);
+    if(ret) back(); else history();
+  };
+}
+
+async function joinClass(code){
+  const {data,error}=await VHP.client.rpc('join_class',{c:code});
+  try{sessionStorage.removeItem('vhp_join')}catch(e){}
+  if(error){VHP.toast(esc(/inconnu|termin/i.test(error.message)?'Code de classe inconnu, ou formation terminée.':'Impossible de rejoindre la classe : '+error.message),5000);return false}
+  VHP.toast('Tu as rejoint la classe '+esc(data)+'.',3000);setTimeout(()=>location.replace(location.pathname),1200);return true;
+}
+function classCard(){
+  const p=VHP.profile||{};
+  if(p.role==='prof'||p.role==='superadmin') return '';
+  return `<section class="card"><h2>Ma classe</h2>${VHP.cls?`<p>Tu es dans la classe <b>${esc(VHP.cls.nom)}</b>. Ton formateur ouvre les thèmes au rythme de la formation.</p>`:
+   `<p class="muted">Tu n'es dans aucune classe : tu as accès à tous les modules. Si tu suis une formation, entre le code donné par ton formateur, ou scanne son QR code.</p>`}
+   <form id="cf" class="bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label for="cc" style="flex:1 1 200px">${VHP.cls?'Changer de classe':'Code de classe'}<input id="cc" required maxlength="12" autocomplete="off" style="text-transform:uppercase" placeholder="ABC123"></label><button class="btn pri" type="submit">Rejoindre</button></form></section>`;
+}
 
 function authForm(msg){
   app.innerHTML=`<section class="card"><div class="seg" role="group" aria-label="Choix">
@@ -74,6 +113,7 @@ function authForm(msg){
     <button class="btn pri" type="submit">${mode==='signup'?'Créer mon compte':'Se connecter'}</button>
     ${mode==='login'?'<button class="btn" type="button" id="reset">Mot de passe oublié</button>':''}
    </form>
+   ${pending()?`<p class="msg">Connecte-toi ou crée ton compte : tu rejoindras ensuite la classe <b>${esc(pending())}</b>.</p>`:''}
    <p class="muted">Accès réservé aux membres de la Zone VHP, avec une adresse @zone-vhp.be. Ton compte garde tes résultats : tu peux revoir tes anciens scores et ta progression.</p></section>`;
   app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;authForm()});
   const f=document.getElementById('f'),m=document.getElementById('msg');
@@ -99,6 +139,9 @@ function authForm(msg){
 
 async function history(){
   const p=VHP.profile||{};
+  if(p.must_change_pw||recovery) return pwForm();
+  if(pending()&&p.role==='eleve'){ if(await joinClass(pending())) return; }
+  else if(pending()){try{sessionStorage.removeItem('vhp_join')}catch(e){}}
   const {data,error}=await VHP.client.from('results').select('*').eq('user_id',VHP.user.id).order('created_at',{ascending:false}).limit(500);
   const rows=data||[];
   const byMod={};rows.forEach(r=>{(byMod[r.module]=byMod[r.module]||[]).push(r)});
@@ -109,12 +152,14 @@ async function history(){
    <div class="kpis"><div class="kpi"><b>${rows.length}</b><span>tests enregistrés</span></div>
    ${Object.keys(MOD).filter(k=>byMod[k]).map(k=>{const a=byMod[k],best=Math.max(...a.map(pct)),last=pct(a[0]);return `<div class="kpi"><b>${last} %</b><span>${esc(MOD[k])} · dernier (meilleur ${best} %)</span></div>`}).join('')}</div>
    <div style="display:flex;gap:8px;flex-wrap:wrap">${p.role==='prof'||p.role==='superadmin'?'<a class="btn pri" href="../admin/" style="text-decoration:none;display:inline-flex;align-items:center">Portail formateur</a>':''}<button class="btn" id="out" type="button">Se déconnecter</button></div></section>
+   ${classCard()}
    <section class="card"><h2>Mes résultats</h2>
    <div class="filters" role="group" aria-label="Filtrer par module"><button data-f="" aria-pressed="${!filt}">Tout</button>${Object.keys(MOD).filter(k=>byMod[k]).map(k=>`<button data-f="${k}" aria-pressed="${filt===k}">${esc(MOD[k])}</button>`).join('')}</div>
    ${error?'<p class="msg err">Impossible de charger tes résultats.</p>':list.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Test</th><th>Score</th><th>Niveau</th></tr></thead><tbody>
    ${list.map(r=>`<tr><td class="n">${new Date(r.created_at).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(MOD[r.module]||r.module)}<br><span class="muted">${esc(r.label)}</span></td><td class="n">${esc(r.score)}/${esc(r.total)} · ${pct(r)} %</td><td><span class="lvl ${lvl(pct(r))}">${lvl(pct(r))}</span></td></tr>`).join('')}
    </tbody></table></div>`:'<p class="muted">Aucun résultat pour l\'instant. Termine une série ou un examen blanc : ton score s\'enregistrera ici.</p>'}</section>`;
   document.getElementById('out').onclick=async()=>{await VHP.signOut();location.reload()};
+  const cf=document.getElementById('cf');if(cf)cf.onsubmit=e=>{e.preventDefault();const c=cf.cc.value.trim().toUpperCase();if(c)joinClass(c)};
   app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filt=b.dataset.f;history()});
 }
 
