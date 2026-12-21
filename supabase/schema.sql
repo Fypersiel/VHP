@@ -156,3 +156,24 @@ alter table public.logins enable row level security;
 create policy "connexions : ajouter la sienne" on public.logins for insert to authenticated with check (user_id = auth.uid());
 create policy "connexions : lire les siennes ou staff" on public.logins for select to authenticated using (user_id = auth.uid() or public.my_role() in ('prof','superadmin'));
 grant select, insert on public.logins to authenticated;
+
+-- ===================== Questions protégées (contenu des cours) =====================
+create table if not exists public.questions (
+  id bigint generated always as identity primary key,
+  module text not null,
+  kind text not null,
+  pos integer not null default 0,
+  data jsonb not null,
+  hidden boolean not null default false,
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users(id) on delete set null
+);
+create index if not exists questions_module_pos on public.questions (module, pos);
+alter table public.questions enable row level security;
+create policy "questions : lecture connectés zone" on public.questions for select to authenticated
+  using (not hidden or public.my_role() in ('prof','superadmin'));
+create policy "questions : ajout staff" on public.questions for insert to authenticated with check (public.my_role() in ('prof','superadmin'));
+create policy "questions : modif staff" on public.questions for update to authenticated using (public.my_role() in ('prof','superadmin'));
+create policy "questions : suppression staff" on public.questions for delete to authenticated using (public.my_role() in ('prof','superadmin'));
+revoke all on public.questions from anon;
+grant select, insert, update, delete on public.questions to authenticated;
