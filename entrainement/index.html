@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>QCM - Cadre de Base Sapeur Pompier</title>
 <meta name="vhp-protected" content="1">
+<meta name="vhp-module" content="cadre-base">
 <script src="../auth.js"></script>
 <meta name="claude:search" content="Entraînement au test opérationnel cadre de base des sapeurs-pompiers : QCM, vrai ou faux, chiffres clés à compléter et étapes à remettre dans l'ordre, plus un examen blanc tiré au hasard. Correction immédiate avec explication et renvoi à la question de la grille. Bandeau rouge et gris avec logo circulaire.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
@@ -127,13 +128,19 @@ const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.ra
 const chunk=(a,n)=>{const k=Math.ceil(a.length/n),s=Math.ceil(a.length/k),r=[];for(let i=0;i<a.length;i+=s)r.push(a.slice(i,i+s));return r};
 EX.qcm.forEach((x,i)=>x.id='q'+i);EX.vf.forEach((x,i)=>x.id='v'+i);EX.num.forEach((x,i)=>x.id='n'+i);EX.ord.forEach((x,i)=>x.id='o'+i);
 const KIND={qcm:'QCM',vf:'Vrai ou faux',num:'Chiffre clé',ord:'Remise en ordre'};
-const SER=[];
-chunk(EX.qcm,15).forEach((c,i,a)=>SER.push({name:'QCM '+(i+1),sub:c.length+' questions',items:c,intro:'Une seule bonne réponse. Les propositions sont mélangées à chaque fois.'}));
-chunk(EX.vf,20).forEach((c,i)=>SER.push({name:'Vrai ou faux '+(i+1),sub:c.length+' affirmations',items:c,intro:'Certaines affirmations sont légèrement faussées : un chiffre, un côté, une condition. Lis bien.'}));
-chunk(EX.num,15).forEach((c,i)=>SER.push({name:'Chiffres clés '+(i+1),sub:c.length+' valeurs',items:c,intro:'Tape la valeur manquante, sans l\'unité. Les chiffres que l\'examinateur aime demander.'}));
-SER.push({name:'Remise en ordre',sub:EX.ord.length+' procédures',items:EX.ord,intro:'Touche les étapes dans le bon ordre. Touche ✕ pour retirer une étape mal placée avant de vérifier.'});
+let SER=[],POOL=EX;
+function build(){
+  const vis=x=>!window.VHP||VHP.visible('pompier:'+VHP.themeOf(x.r));
+  POOL={qcm:EX.qcm.filter(vis),vf:EX.vf.filter(vis),num:EX.num.filter(vis),ord:EX.ord.filter(vis)};
+  SER=[];
+chunk(POOL.qcm,15).forEach((c,i,a)=>SER.push({name:'QCM '+(i+1),sub:c.length+' questions',items:c,intro:'Une seule bonne réponse. Les propositions sont mélangées à chaque fois.'}));
+chunk(POOL.vf,20).forEach((c,i)=>SER.push({name:'Vrai ou faux '+(i+1),sub:c.length+' affirmations',items:c,intro:'Certaines affirmations sont légèrement faussées : un chiffre, un côté, une condition. Lis bien.'}));
+chunk(POOL.num,15).forEach((c,i)=>SER.push({name:'Chiffres clés '+(i+1),sub:c.length+' valeurs',items:c,intro:'Tape la valeur manquante, sans l\'unité. Les chiffres que l\'examinateur aime demander.'}));
+SER.push({name:'Remise en ordre',sub:POOL.ord.length+' procédures',items:POOL.ord,intro:'Touche les étapes dans le bon ordre. Touche ✕ pour retirer une étape mal placée avant de vérifier.'});
 SER.push({name:'Examen blanc',sub:'20 au hasard',exam:true,intro:'20 questions tirées au hasard dans toutes les séries : 7 QCM, 6 vrai ou faux, 5 chiffres clés, 2 remises en ordre. Un nouveau tirage à chaque fois.'});
-const draw=()=>shuf([...shuf(EX.qcm).slice(0,7),...shuf(EX.vf).slice(0,6),...shuf(EX.num).slice(0,5),...shuf(EX.ord).slice(0,2)]);
+}
+build();
+const draw=()=>shuf([...shuf(POOL.qcm).slice(0,7),...shuf(POOL.vf).slice(0,6),...shuf(POOL.num).slice(0,5),...shuf(POOL.ord).slice(0,2)]);
 
 let cur=Number(store.get('cur'))||0; if(!SER[cur]) cur=0;
 let items=[],st={},view={};
@@ -141,7 +148,7 @@ const tabs=document.getElementById('tabs'),app=document.getElementById('app');
 
 function prep(list){items=list;st={};view={};
   items.forEach(x=>{ if(x.t==='qcm') view[x.id]=shuf(x.o.map((t,i)=>[t,i])); if(x.t==='ord') view[x.id]={pool:shuf(x.s.map((t,i)=>[t,i])),seq:[]}; });}
-function load(i,list){cur=i;store.set('cur',i);const s=SER[i];prep(list||(s.exam?draw():s.items));drawTabs();render();scrollTo({top:0})}
+function load(i,list){if(!SER[i])i=0;cur=i;store.set('cur',i);const s=SER[i];if(!s){items=[];drawTabs();render();return}prep(list||(s.exam?draw():s.items));drawTabs();render();scrollTo({top:0})}
 function drawTabs(){
   tabs.innerHTML=SER.map((s,i)=>{const b=store.get('best'+i);return `<button class="tab${s.exam?' exam':''}" role="tab" aria-selected="${i===cur}" data-i="${i}"><b>${esc(s.name)}</b><small>${b!=null?'Meilleur '+b.ok+'/'+b.n:esc(s.sub)}</small></button>`}).join('');
   const t=tabs.children[cur]; if(t) t.scrollIntoView({inline:'nearest',block:'nearest'});
@@ -181,6 +188,7 @@ function card(x,n){
 }
 
 function render(){
+  if(!SER.length||!items.length&&!SER[cur]){app.innerHTML='<div class="q"><h3>Aucun thème n\u2019est encore en ligne.</h3><p>Ton formateur ouvrira les thèmes au fur et à mesure de la matière.</p></div>';return}
   const S=SER[cur],done=items.filter(x=>st[x.id]),ok=done.filter(x=>st[x.id].ok).length,n=items.length;
   let h=`<div class="bar"><div><h2>${esc(S.name)}${view._redo?' · erreurs':''}</h2><div class="sub">${esc(S.intro)}</div></div><div class="acts"><button class="btn" data-a="reset">${S.exam?'Nouveau tirage':'Recommencer'}</button></div></div>
   <div class="prog"><i style="width:${ok/n*100}%"></i><i class="ko" style="width:${(done.length-ok)/n*100}%"></i></div>
@@ -215,6 +223,7 @@ app.addEventListener('click',e=>{
   if(a==='next')return load(cur+1);
 });
 load(cur);
+document.addEventListener('vhp:ready',()=>{build();load(SER[cur]?cur:0)});
 }
 </script>
 <script src="../signaler.js" defer></script>

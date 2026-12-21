@@ -97,3 +97,16 @@ end $$;
 drop trigger if exists check_email_domain on auth.users;
 create trigger check_email_domain before insert or update of email on auth.users
   for each row execute function public.check_email_domain();
+
+-- Modules et thèmes mis en ligne par les formateurs (absent = en ligne)
+create table if not exists public.visibility (
+  key        text primary key,
+  visible    boolean not null default true,
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users on delete set null
+);
+alter table public.visibility enable row level security;
+create policy "visibilité : lecture connectés" on public.visibility for select to authenticated using (true);
+create policy "visibilité : ajout staff" on public.visibility for insert to authenticated with check (public.my_role() in ('prof', 'superadmin'));
+create policy "visibilité : modif staff" on public.visibility for update to authenticated using (public.my_role() in ('prof', 'superadmin'));
+grant select, insert, update on public.visibility to authenticated;

@@ -6,6 +6,30 @@
   var LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
   var V = window.VHP = { base: base, user: null, profile: null, client: null };
   var DOMAIN = '@zone-vhp.be';
+  V.MODULES = [
+    { k: 'qcm-sa', n: 'QCM - Secouriste / Ambulancier' },
+    { k: 'cadre-base', n: 'QCM - Cadre de Base Sapeur Pompier' },
+    { k: 'algorithme', n: 'Algorithme de prise en charge de base' },
+    { k: 'test-op', n: 'Test opérationnel cadre de base' }
+  ];
+  V.THEMES = ['Feu et équipement', 'Incendie', 'Règlement de manœuvre', 'Désincarcération',
+    'Radio, auto-échelle, auto-pompe', 'Pollution et outils', 'Véhicules électriques et hybrides', 'Véhicules CNG et LNG']
+    .map(function (n, i) { return { k: 'pompier:' + (i + 1), n: n }; });
+  /* Thème pompier (1 à 8) d'après la référence de grille d'une question */
+  V.themeOf = function (ref) {
+    var r = String(ref || ''), m;
+    if (/^(Questions exclusives|Manœuvres)/.test(r)) return 1;
+    if (/^Incendie/.test(r)) return 2;
+    if (/^Règlement/.test(r)) return 3;
+    if (/^Désincar/.test(r)) return 4;
+    if (/^(Radio|Auto pompe|Auto échelle)/.test(r)) return 5;
+    if (/^Véhicule pollution/.test(r)) return 6;
+    if ((m = r.match(/^Outils Q(\d+)/))) { var n = +m[1]; return n <= 8 ? 6 : n <= 15 ? 7 : 8; }
+    return 1;
+  };
+  V.vis = {};
+  V.staff = false;
+  V.visible = function (key) { return V.staff || V.vis[key] !== false; };
   V.domain = DOMAIN;
   V.allowed = function (u) { return !!(u && u.email && u.email.toLowerCase().slice(-DOMAIN.length) === DOMAIN); };
 
@@ -22,9 +46,13 @@
     document.head.appendChild(ls);
     document.documentElement.classList.add('vhp-lock');
   }
-  function gate() {
+  function gate(hidden) {
     if (document.querySelector('.vhp-gate')) return;
     var g = document.createElement('section'); g.className = 'vhp-gate';
+    if (hidden) {
+      g.innerHTML = '<div><h1>Pas encore en ligne</h1><p>Ton formateur n\u2019a pas encore ouvert ce module. Il apparaîtra dès qu\u2019il sera mis en ligne.</p><a class="go" href="' + base + '">Retour à l\u2019accueil</a></div>';
+      document.body.appendChild(g); return;
+    }
     var bad = V.user && !V.allowed(V.user);
     g.innerHTML = '<div><h1>Accès réservé à la Zone VHP</h1><p>' +
       (bad ? 'Tu es connecté avec une adresse qui n\u2019est pas une adresse de la zone. Connecte-toi avec ton adresse <b>@zone-vhp.be</b>.'
@@ -77,7 +105,11 @@
     }).then(function (r) {
       V.user = r && r.data && r.data.session ? r.data.session.user : null;
       if (!V.user) return null;
-      return V.client.from('profiles').select('*').eq('id', V.user.id).single().then(function (p) { V.profile = p.data || null; });
+      return V.client.from('profiles').select('*').eq('id', V.user.id).single().then(function (p) {
+        V.profile = p.data || null;
+        V.staff = !!(V.profile && (V.profile.role === 'prof' || V.profile.role === 'superadmin'));
+        return V.client.from('visibility').select('key,visible');
+      }).then(function (r) { (r && r.data || []).forEach(function (x) { V.vis[x.key] = x.visible; }); });
     }).then(function () {
       V.client.auth.onAuthStateChange(function (ev, s) {
         V.user = s ? s.user : null; if (!V.user) V.profile = null; chip();
@@ -85,9 +117,14 @@
       return V.client;
     });
   }).catch(function () { return null; }).then(function (cl) {
+    var modMeta = document.querySelector('meta[name="vhp-module"]'), modKey = modMeta && modMeta.content;
     if (PROT) {
-      var ok = !cl || V.allowed(V.user);
-      var run = function () { if (ok) document.documentElement.classList.remove('vhp-lock'); else gate(); };
+      var ok = !cl || V.allowed(V.user), hidden = ok && cl && modKey && !V.visible(modKey);
+      var run = function () {
+        document.querySelectorAll('[data-mod]').forEach(function (el) { if (cl && !V.visible(el.getAttribute('data-mod'))) el.remove(); });
+        if (ok && !hidden) document.documentElement.classList.remove('vhp-lock'); else gate(hidden);
+        document.dispatchEvent(new CustomEvent('vhp:ready'));
+      };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
     }
     if (cl) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', chip); else chip(); }

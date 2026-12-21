@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Test opérationnel cadre de base</title>
 <meta name="vhp-protected" content="1">
+<meta name="vhp-module" content="test-op">
 <script src="../auth.js"></script>
 <meta name="claude:search" content="Outil de révision du test opérationnel cadre de base pour sapeurs-pompiers, en 8 séries de cartes. On lit la question, on répond de tête, puis on affiche les points attendus et on coche ceux qu'on a cités ; la carte se note A, EVA ou NA. Bandeau rouge, gris anthracite et jaune avec logo circulaire, style fiche d'évaluation.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
@@ -171,6 +172,13 @@ app.addEventListener('click',e=>{
   if(id>=0&&!isNaN(id)){const c=document.getElementById('c'+id); if(c) c.scrollIntoView({block:'nearest'})}
 });
 drawTabs();render();
+document.addEventListener('vhp:ready',()=>{
+  if(!window.VHP)return;
+  const keep=DATA.map((d,i)=>VHP.visible('pompier:'+(i+1)));
+  for(let i=DATA.length-1;i>=0;i--) if(!keep[i]) DATA.splice(i,1);
+  if(!DATA.length){document.getElementById('tabs').innerHTML='';app.innerHTML='<div class="q"><h3>Aucun thème n\u2019est encore en ligne.</h3><p>Ton formateur ouvrira les thèmes au fur et à mesure de la matière.</p></div>';return}
+  if(!DATA[cur])cur=0;st={};only=null;review=false;drawTabs();render();
+});
 }
 </script>
 <script src="../signaler.js" defer></script>

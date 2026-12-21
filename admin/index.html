@@ -35,6 +35,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
 .tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;min-height:44px;font:600 16px Barlow,sans-serif;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--grey);color:#fff;border-color:var(--grey)}
+.tog{min-width:104px;min-height:40px;border-radius:99px;border:2px solid var(--grey);background:var(--card);color:var(--ink);font:700 15px Barlow,sans-serif;cursor:pointer}.tog.on{background:var(--yel);border-color:var(--yel);color:#2b2d2a}
 .pill{display:inline-block;background:var(--yel);color:#2b2d2a;border-radius:99px;padding:0 8px;font-size:13px;font-weight:700;margin-left:4px}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 </style>
@@ -52,13 +53,13 @@ const ROLE={eleve:'Élève',prof:'Formateur',superadmin:'Super admin'};
 const pct=r=>r.total?Math.round(r.score/r.total*100):0;
 const lvl=p=>p>=80?'A':p>=40?'EVA':'NA';
 const dt=d=>new Date(d).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'});
-let P=[],R=[],tab='eleves',F={q:'',mod:'',days:'30'};
+let P=[],R=[],tab='eleves',F={q:'',mod:'',days:'30'},VIS={};
 const who=id=>P.find(p=>p.id===id)||{};
 const fullname=p=>((p.prenom||'')+' '+(p.nom||'')).trim()||p.email||'—';
 
 async function load(){
-  const [p,r]=await Promise.all([VHP.client.from('profiles').select('*').order('nom'),VHP.client.from('results').select('*').order('created_at',{ascending:false}).limit(5000)]);
-  P=p.data||[];R=r.data||[];draw();
+  const [p,r,v]=await Promise.all([VHP.client.from('profiles').select('*').order('nom'),VHP.client.from('results').select('*').order('created_at',{ascending:false}).limit(5000),VHP.client.from('visibility').select('*')]);
+  P=p.data||[];R=r.data||[];VIS={};(v.data||[]).forEach(x=>VIS[x.key]=x);draw();
 }
 function filtered(){
   const since=F.days?Date.now()-F.days*864e5:0,q=F.q.toLowerCase();
@@ -66,8 +67,8 @@ function filtered(){
 }
 function draw(){
   const sup=VHP.profile.role==='superadmin',dem=P.filter(p=>p.demande_prof);
-  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
-  if(tab!=='comptes') h+=`<section class="card"><div class="bar">
+  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button><button data-t="enligne" aria-pressed="${tab==='enligne'}">Modules en ligne</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
+  if(tab!=='comptes'&&tab!=='enligne') h+=`<section class="card"><div class="bar">
     <input id="q" type="search" placeholder="Rechercher un nom" value="${esc(F.q)}" aria-label="Rechercher un nom">
     <select id="mod" aria-label="Module"><option value="">Tous les modules</option>${Object.keys(MOD).map(k=>`<option value="${k}" ${F.mod===k?'selected':''}>${MOD[k]}</option>`).join('')}</select>
     <select id="days" aria-label="Période">${[['1','Aujourd\'hui'],['7','7 derniers jours'],['30','30 derniers jours'],['','Tout']].map(([v,t])=>`<option value="${v}" ${F.days===v?'selected':''}>${t}</option>`).join('')}</select>
@@ -82,6 +83,14 @@ function draw(){
   if(tab==='resultats'){
     h+=`<section class="card"><h2>Tous les résultats</h2>${L.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Élève</th><th>Module</th><th>Test</th><th>Score</th><th>Niveau</th></tr></thead><tbody>${L.slice(0,1000).map(r=>`<tr><td class="n">${dt(r.created_at)}</td><td>${esc(fullname(who(r.user_id)))}</td><td>${esc(MOD[r.module]||r.module)}</td><td>${esc(r.label)}</td><td class="n">${esc(r.score)}/${esc(r.total)} · ${pct(r)} %</td><td><span class="lvl ${lvl(pct(r))}">${lvl(pct(r))}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucun résultat sur cette période.</p>'}</section>`;
   }
+  if(tab==='enligne'){
+    const row=(k,n)=>{const on=!VIS[k]||VIS[k].visible!==false,u=VIS[k]&&VIS[k].updated_at;
+      return `<tr><td><b>${esc(n)}</b>${u?`<br><span class="muted">modifié le ${dt(u)}</span>`:''}</td><td><button class="tog ${on?'on':''}" data-vis="${k}" data-on="${on?1:0}" aria-pressed="${on}">${on?'En ligne':'Masqué'}</button></td></tr>`};
+    h+=`<section class="card"><h2>Modules</h2><p class="muted">Un module masqué disparaît de l'accueil des élèves. Toi et les formateurs le voyez toujours.</p><div class="scroll"><table><tbody>${VHP.MODULES.map(m=>row(m.k,m.n)).join('')}</tbody></table></div></section>
+    <section class="card"><h2>Thèmes de l'examen pompier</h2><p class="muted">Ouvre les thèmes au fur et à mesure de la matière vue en classe. Ils s'appliquent au QCM Cadre de base et au Test opérationnel.</p>
+    <div class="bar"><button class="btn" data-all="1">Tout mettre en ligne</button><button class="btn" data-all="0">Tout masquer</button></div>
+    <div class="scroll"><table><tbody>${VHP.THEMES.map((m,i)=>row(m.k,(i+1)+'. '+m.n)).join('')}</tbody></table></div></section>`;
+  }
   if(tab==='comptes'&&sup){
     h+=`<section class="card"><h2>Demandes formateur</h2>${dem.length?`<div class="scroll"><table><tbody>${dem.map(p=>`<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td class="n">${dt(p.created_at)}</td><td><div class="bar"><button class="btn pri" data-role="prof" data-id="${p.id}">Valider formateur</button><button class="btn" data-role="eleve" data-id="${p.id}">Refuser</button></div></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucune demande en attente.</p>'}</section>
     <section class="card"><h2>Tous les comptes</h2><div class="scroll"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Inscrit le</th><th>Rôle</th></tr></thead><tbody>${P.map(p=>`<tr><td>${esc(fullname(p))}</td><td>${esc(p.email)}</td><td class="n">${dt(p.created_at)}</td><td>${p.id===VHP.user.id?ROLE[p.role]:`<select data-id="${p.id}" aria-label="Rôle de ${esc(fullname(p))}">${Object.keys(ROLE).map(k=>`<option value="${k}" ${p.role===k?'selected':''}>${ROLE[k]}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div></section>`;
@@ -92,8 +101,11 @@ function draw(){
     document.getElementById('mod').onchange=e=>{F.mod=e.target.value;draw()};document.getElementById('days').onchange=e=>{F.days=e.target.value;draw()};
     document.getElementById('rl').onclick=load;document.getElementById('csv').onclick=()=>csv(filtered())}
   app.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>setRole(b.dataset.id,b.dataset.role));
+  app.querySelectorAll('[data-vis]').forEach(b=>b.onclick=()=>setVis([b.dataset.vis],b.dataset.on!=='1'));
+  app.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>setVis(VHP.THEMES.map(m=>m.k),b.dataset.all==='1'));
   app.querySelectorAll('select[data-id]').forEach(s=>s.onchange=()=>setRole(s.dataset.id,s.value));
 }
+async function setVis(keys,on){const {error}=await VHP.client.from('visibility').upsert(keys.map(key=>({key,visible:on,updated_at:new Date().toISOString(),updated_by:VHP.user.id})));if(error){VHP.toast('Modification impossible : '+esc(error.message));return}VHP.toast(on?'Mis en ligne.':'Masqué pour les élèves.',2000);load()}
 async function setRole(id,role){const {error}=await VHP.client.rpc('set_role',{uid:id,r:role});if(error){VHP.toast('Changement impossible : '+esc(error.message));return}VHP.toast('Rôle mis à jour.',2000);load()}
 function csv(L){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const rows=[['Date','Prénom','Nom','E-mail','Module','Test','Score','Total','Pourcentage']].concat(L.map(r=>{const p=who(r.user_id);return [new Date(r.created_at).toLocaleString('fr-BE'),p.prenom,p.nom,p.email,MOD[r.module]||r.module,r.label,r.score,r.total,pct(r)]}));
