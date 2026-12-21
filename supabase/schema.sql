@@ -50,9 +50,11 @@ create function public.set_role(uid uuid, r public.role_t) returns void
 language plpgsql security definer set search_path = public as
 $$
 begin
-  if public.my_role() <> 'superadmin' then raise exception 'Réservé au super admin'; end if;
+  if coalesce(public.my_role()::text, '') <> 'superadmin' then raise exception 'Réservé au super admin'; end if;
   update public.profiles set role = r, demande_prof = false where id = uid;
 end $$;
+revoke execute on function public.set_role(uuid, public.role_t) from public, anon;
+grant execute on function public.set_role(uuid, public.role_t) to authenticated;
 
 -- Sécurité ligne par ligne
 alter table public.profiles enable row level security;
@@ -71,6 +73,13 @@ create policy "résultats : ajouter les siens" on public.results for insert
   with check (user_id = auth.uid());
 create policy "résultats : supprimer (super admin)" on public.results for delete
   using (public.my_role() = 'superadmin');
+
+-- Droits d'accès explicites (Data API)
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to authenticated;
+grant update (prenom, nom) on public.profiles to authenticated;
+grant select, insert, delete on public.results to authenticated;
+grant execute on function public.my_role() to authenticated;
 
 -- APRÈS t'être inscrit sur le site, lance cette ligne avec TON e-mail pour devenir super admin :
 -- update public.profiles set role = 'superadmin', demande_prof = false where email = 'ton.email@exemple.be';
