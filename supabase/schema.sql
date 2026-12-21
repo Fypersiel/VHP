@@ -110,3 +110,37 @@ create policy "visibilité : lecture connectés" on public.visibility for select
 create policy "visibilité : ajout staff" on public.visibility for insert to authenticated with check (public.my_role() in ('prof', 'superadmin'));
 create policy "visibilité : modif staff" on public.visibility for update to authenticated using (public.my_role() in ('prof', 'superadmin'));
 grant select, insert, update on public.visibility to authenticated;
+-- Sessions de classe (QR code)
+create table if not exists public.sessions (
+  id          uuid primary key default gen_random_uuid(),
+  code        text not null unique,
+  titre       text,
+  module      text not null,
+  sections    int[],
+  n_questions int not null default 20,
+  duree_min   int not null default 20,
+  seed        bigint not null default (floor(random()*2147483647))::bigint,
+  ouverte     boolean not null default true,
+  created_by  uuid not null default auth.uid() references auth.users on delete cascade,
+  created_at  timestamptz not null default now()
+);
+create table if not exists public.session_joins (
+  session_id uuid not null references public.sessions on delete cascade,
+  user_id    uuid not null default auth.uid() references auth.users on delete cascade,
+  joined_at  timestamptz not null default now(),
+  primary key (session_id, user_id)
+);
+alter table public.results add column if not exists session_id uuid references public.sessions on delete set null;
+create unique index if not exists results_one_per_session on public.results (session_id, user_id) where session_id is not null;
+
+alter table public.sessions enable row level security;
+alter table public.session_joins enable row level security;
+create policy "sessions : lecture connectés" on public.sessions for select to authenticated using (true);
+create policy "sessions : création staff" on public.sessions for insert to authenticated with check (public.my_role() in ('prof','superadmin'));
+create policy "sessions : modif staff" on public.sessions for update to authenticated using (public.my_role() in ('prof','superadmin'));
+create policy "sessions : suppression staff" on public.sessions for delete to authenticated using (public.my_role() in ('prof','superadmin'));
+create policy "participants : lire les siens ou staff" on public.session_joins for select to authenticated using (user_id = auth.uid() or public.my_role() in ('prof','superadmin'));
+create policy "participants : rejoindre une session ouverte" on public.session_joins for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.sessions s where s.id = session_id and s.ouverte));
+grant select, insert, update, delete on public.sessions to authenticated;
+grant select, insert on public.session_joins to authenticated;

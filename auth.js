@@ -57,7 +57,7 @@
     g.innerHTML = '<div><h1>Accès réservé à la Zone VHP</h1><p>' +
       (bad ? 'Tu es connecté avec une adresse qui n\u2019est pas une adresse de la zone. Connecte-toi avec ton adresse <b>@zone-vhp.be</b>.'
            : 'Les cours et examens sont réservés aux membres de la Zone de secours Vesdre-Hoëgne &amp; Plateau. Connecte-toi ou crée ton compte avec ton adresse <b>@zone-vhp.be</b>.') +
-      '</p><a class="go" href="' + base + 'compte/?r=' + encodeURIComponent(location.pathname) + '">Se connecter</a>' + (location.href.split(/[?#]/)[0] === base || location.href.split(/[?#]/)[0] === base + 'index.html' ? '' : '<a class="back" href="' + base + '">Retour à l\u2019accueil</a>') + '</div>';
+      '</p><a class="go" href="' + base + 'compte/?r=' + encodeURIComponent(location.pathname + location.search) + '">Se connecter</a>' + (location.href.split(/[?#]/)[0] === base || location.href.split(/[?#]/)[0] === base + 'index.html' ? '' : '<a class="back" href="' + base + '">Retour à l\u2019accueil</a>') + '</div>';
     document.body.appendChild(g);
   }
 
