@@ -144,3 +144,15 @@ create policy "participants : rejoindre une session ouverte" on public.session_j
   with check (user_id = auth.uid() and exists (select 1 from public.sessions s where s.id = session_id and s.ouverte));
 grant select, insert, update, delete on public.sessions to authenticated;
 grant select, insert on public.session_joins to authenticated;
+
+-- Compteur de connexions
+create table if not exists public.logins (
+  id      bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  at      timestamptz not null default now()
+);
+create index if not exists logins_at_idx on public.logins (at desc);
+alter table public.logins enable row level security;
+create policy "connexions : ajouter la sienne" on public.logins for insert to authenticated with check (user_id = auth.uid());
+create policy "connexions : lire les siennes ou staff" on public.logins for select to authenticated using (user_id = auth.uid() or public.my_role() in ('prof','superadmin'));
+grant select, insert on public.logins to authenticated;

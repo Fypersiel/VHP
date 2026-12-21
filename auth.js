@@ -119,7 +119,16 @@
         V.profile = p.data || null;
         V.staff = !!(V.profile && (V.profile.role === 'prof' || V.profile.role === 'superadmin'));
         return V.client.from('visibility').select('key,visible');
-      }).then(function (r) { (r && r.data || []).forEach(function (x) { V.vis[x.key] = x.visible; }); });
+      }).then(function (r) {
+        (r && r.data || []).forEach(function (x) { V.vis[x.key] = x.visible; });
+        /* Compteur de connexions : une visite au plus toutes les 30 minutes */
+        var k = 'vhp_last_login_' + V.user.id, last = 0;
+        try { last = +localStorage.getItem(k) || 0; } catch (e) {}
+        if (Date.now() - last > 30 * 60000) {
+          try { localStorage.setItem(k, String(Date.now())); } catch (e) {}
+          V.client.from('logins').insert({}).then(function () {});
+        }
+      });
     }).then(function () {
       V.client.auth.onAuthStateChange(function (ev, s) {
         V.user = s ? s.user : null; if (!V.user) V.profile = null; chip();

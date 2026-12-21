@@ -36,6 +36,8 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;min-height:44px;font:600 16px Barlow,sans-serif;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--grey);color:#fff;border-color:var(--grey)}
 .tog{min-width:104px;min-height:40px;border-radius:99px;border:2px solid var(--grey);background:var(--card);color:var(--ink);font:700 15px Barlow,sans-serif;cursor:pointer}.tog.on{background:var(--yel);border-color:var(--yel);color:#2b2d2a}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{background:var(--soft);border-radius:8px;padding:10px 12px}.kpi b{display:block;font:700 32px "Barlow Condensed",sans-serif;line-height:1}.kpi span{font-size:14px;color:var(--mute)}
+.days{display:grid;gap:4px}.dr{display:grid;grid-template-columns:7.5em 1fr 3em;gap:8px;align-items:center;font-size:14px}.dr i{display:block;height:14px;border-radius:3px;background:var(--red);min-width:2px}.dr b{font-variant-numeric:tabular-nums;text-align:right}
 .secs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px}.secs label,.bar label{display:flex;gap:8px;align-items:center;font-size:15px}
 .secs input,.bar input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--red)}
 #live{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;display:grid;grid-template-rows:auto 1fr;padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));gap:12px}
@@ -63,11 +65,12 @@ const ROLE={eleve:'Élève',prof:'Formateur',superadmin:'Super admin'};
 const pct=r=>r.total?Math.round(r.score/r.total*100):0;
 const lvl=p=>p>=80?'A':p>=40?'EVA':'NA';
 const dt=d=>new Date(d).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'});
-let P=[],R=[],tab='eleves',F={q:'',mod:'',days:'30'},VIS={};
+let LG=[],P=[],R=[],tab='eleves',F={q:'',mod:'',days:'30'},VIS={};
 const who=id=>P.find(p=>p.id===id)||{};
 const fullname=p=>((p.prenom||'')+' '+(p.nom||'')).trim()||p.email||'—';
 
 async function load(){
+  VHP.client.from('logins').select('user_id,at').gte('at',new Date(Date.now()-90*864e5).toISOString()).order('at',{ascending:false}).limit(20000).then(x=>{LG=x.data||[];if(tab==='connexions')draw()});
   const [p,r,v]=await Promise.all([VHP.client.from('profiles').select('*').order('nom'),VHP.client.from('results').select('*').order('created_at',{ascending:false}).limit(5000),VHP.client.from('visibility').select('*')]);
   P=p.data||[];R=r.data||[];VIS={};(v.data||[]).forEach(x=>VIS[x.key]=x);draw();loadSessions();
 }
@@ -77,8 +80,8 @@ function filtered(){
 }
 function draw(){
   const sup=VHP.profile.role==='superadmin',dem=P.filter(p=>p.demande_prof);
-  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button><button data-t="enligne" aria-pressed="${tab==='enligne'}">Modules en ligne</button><button data-t="sessions" aria-pressed="${tab==='sessions'}">Sessions QR</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
-  if(tab!=='comptes'&&tab!=='enligne'&&tab!=='sessions') h+=`<section class="card"><div class="bar">
+  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button><button data-t="enligne" aria-pressed="${tab==='enligne'}">Modules en ligne</button><button data-t="sessions" aria-pressed="${tab==='sessions'}">Sessions QR</button><button data-t="connexions" aria-pressed="${tab==='connexions'}">Connexions</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
+  if(tab!=='comptes'&&tab!=='enligne'&&tab!=='sessions'&&tab!=='connexions') h+=`<section class="card"><div class="bar">
     <input id="q" type="search" placeholder="Rechercher un nom" value="${esc(F.q)}" aria-label="Rechercher un nom">
     <select id="mod" aria-label="Module"><option value="">Tous les modules</option>${Object.keys(MOD).map(k=>`<option value="${k}" ${F.mod===k?'selected':''}>${MOD[k]}</option>`).join('')}</select>
     <select id="days" aria-label="Période">${[['1','Aujourd\'hui'],['7','7 derniers jours'],['30','30 derniers jours'],['','Tout']].map(([v,t])=>`<option value="${v}" ${F.days===v?'selected':''}>${t}</option>`).join('')}</select>
@@ -94,6 +97,7 @@ function draw(){
     h+=`<section class="card"><h2>Tous les résultats</h2>${L.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Élève</th><th>Module</th><th>Test</th><th>Score</th><th>Niveau</th></tr></thead><tbody>${L.slice(0,1000).map(r=>`<tr><td class="n">${dt(r.created_at)}</td><td>${esc(fullname(who(r.user_id)))}</td><td>${esc(MOD[r.module]||r.module)}</td><td>${esc(r.label)}</td><td class="n">${esc(r.score)}/${esc(r.total)} · ${pct(r)} %</td><td><span class="lvl ${lvl(pct(r))}">${lvl(pct(r))}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucun résultat sur cette période.</p>'}</section>`;
   }
   if(tab==='sessions') h+=sessionsHTML();
+  if(tab==='connexions') h+=loginsHTML();
   if(tab==='enligne'){
     const row=(k,n)=>{const on=!VIS[k]||VIS[k].visible!==false,u=VIS[k]&&VIS[k].updated_at;
       return `<tr><td><b>${esc(n)}</b>${u?`<br><span class="muted">modifié le ${dt(u)}</span>`:''}</td><td><button class="tog ${on?'on':''}" data-vis="${k}" data-on="${on?1:0}" aria-pressed="${on}">${on?'En ligne':'Masqué'}</button></td></tr>`};
@@ -117,6 +121,20 @@ function draw(){
   app.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>setVis(VHP.THEMES.map(m=>m.k),b.dataset.all==='1'));
   app.querySelectorAll('select[data-id]').forEach(s=>s.onchange=()=>setRole(s.dataset.id,s.value));
 }
+/* ---------- Connexions ---------- */
+function loginsHTML(){
+  const now=Date.now(),day=864e5,d0=new Date();d0.setHours(0,0,0,0);
+  const cnt=ms=>LG.filter(x=>new Date(x.at)>=ms).length,users=ms=>new Set(LG.filter(x=>new Date(x.at)>=ms).map(x=>x.user_id)).size;
+  const days=[];for(let i=13;i>=0;i--){const a=new Date(d0.getTime()-i*day),b=new Date(a.getTime()+day);days.push({d:a,n:LG.filter(x=>{const t=new Date(x.at);return t>=a&&t<b}).length})}
+  const mx=Math.max(1,...days.map(x=>x.n));
+  const by={};LG.forEach(x=>{const o=by[x.user_id]||(by[x.user_id]={n7:0,n30:0,n90:0,last:x.at});const t=new Date(x.at).getTime();o.n90++;if(t>=now-30*day)o.n30++;if(t>=now-7*day)o.n7++;if(x.at>o.last)o.last=x.at});
+  const ids=P.map(p=>p.id).sort((a,b)=>((by[b]||{}).last||'').localeCompare((by[a]||{}).last||''));
+  return `<section class="card"><h2>Connexions</h2><p class="muted">Une connexion = une visite du site par une personne connectée (au plus une toutes les 30 minutes).</p>
+   <div class="kpis"><div class="kpi"><b>${cnt(d0)}</b><span>aujourd'hui</span></div><div class="kpi"><b>${cnt(new Date(now-7*day))}</b><span>7 derniers jours</span></div><div class="kpi"><b>${cnt(new Date(now-30*day))}</b><span>30 derniers jours</span></div><div class="kpi"><b>${users(new Date(now-7*day))}</b><span>personnes actives sur 7 jours</span></div><div class="kpi"><b>${P.length}</b><span>comptes au total</span></div></div>
+   <div class="days">${days.map(x=>`<div class="dr"><span>${x.d.toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'numeric'})}</span><i style="width:${x.n/mx*100}%"></i><b>${x.n}</b></div>`).join('')}</div></section>
+   <section class="card"><h2>Par personne</h2><div class="scroll"><table><thead><tr><th>Nom</th><th>Rôle</th><th>7 j</th><th>30 j</th><th>90 j</th><th>Dernière connexion</th></tr></thead><tbody>${ids.map(id=>{const p=who(id),o=by[id]||{};return `<tr><td>${esc(fullname(p))}<br><span class="muted">${esc(p.email)}</span></td><td>${ROLE[p.role]||''}</td><td class="n">${o.n7||0}</td><td class="n">${o.n30||0}</td><td class="n">${o.n90||0}</td><td class="n">${o.last?dt(o.last):'<span class="muted">jamais</span>'}</td></tr>`}).join('')}</tbody></table></div></section>`;
+}
+
 /* ---------- Sessions QR ---------- */
 let SESS=[],NEW={module:'cadre-base',all:true,secs:[],n:20,d:20,titre:''},LIVE=null,liveTimer=null;
 const SECS={'qcm-sa':Array.from({length:13},(_,i)=>({k:i+1,n:`Série ${i+1} (Q${i*19+1}–${Math.min(243,i*19+19)})`})),'cadre-base':()=>VHP.THEMES.map((m,i)=>({k:i+1,n:m.n}))};
