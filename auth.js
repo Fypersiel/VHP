@@ -106,6 +106,22 @@
   }
 
 
+  /* Contenu des cours : chargé depuis la base, seulement pour un compte de la zone connecté */
+  V.content = function (module) {
+    var app = document.getElementById('app');
+    if (app && !app.innerHTML.trim()) app.innerHTML = '<p style="padding:24px;color:#62655f">Chargement des questions…</p>';
+    return V.gated.then(function (cl) {
+      if (!cl || !V.allowed(V.user) || document.querySelector('.vhp-gate')) { if (app) app.innerHTML = ''; return null; }
+      return cl.from('questions').select('id,kind,pos,data').eq('module', module).eq('hidden', false)
+        .order('pos').range(0, 4999).then(function (r) {
+          if (r.error) { if (app) app.innerHTML = '<p style="padding:24px">Impossible de charger les questions. Vérifie ta connexion puis recharge la page.</p>'; return null; }
+          if (app) app.innerHTML = '';
+          return r.data;
+        });
+    });
+  };
+  V.rows = function (rows, kind) { return (rows || []).filter(function (r) { return r.kind === kind; }).map(function (r) { return r.data; }); };
+
   V.ready = load(base + 'config.js').then(function () {
     var c = window.VHP_CONFIG || {};
     if (!c.url || !c.key) return null;
@@ -135,7 +151,9 @@
       });
       return V.client;
     });
-  }).catch(function () { return null; }).then(function (cl) {
+  }).catch(function () { return null; });
+  var gatedOk; V.gated = new Promise(function (r) { gatedOk = r; });
+  V.ready.then(function (cl) {
     var modMeta = document.querySelector('meta[name="vhp-module"]'), modKey = modMeta && modMeta.content;
     if (PROT) {
       var ok = !cl || V.allowed(V.user), hidden = ok && cl && modKey && !V.visible(modKey);
@@ -143,9 +161,10 @@
         document.querySelectorAll('[data-mod]').forEach(function (el) { if (cl && !V.visible(el.getAttribute('data-mod'))) el.remove(); });
         if (ok && !hidden) document.documentElement.classList.remove('vhp-lock'); else gate(hidden);
         document.dispatchEvent(new CustomEvent('vhp:ready'));
+        gatedOk(cl);
       };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
-    }
+    } else gatedOk(cl);
     if (cl) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', chip); else chip(); }
     return cl;
   });

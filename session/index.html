@@ -70,6 +70,14 @@ function codeForm(msg){
   document.getElementById('cf').onsubmit=e=>{e.preventDefault();const c=document.getElementById('cin').value.trim().toUpperCase();if(c)location.search='?c='+encodeURIComponent(c)};
 }
 
+/* Questions de la base -> format commun de session */
+function toPool(m,rows){
+  if(m==='qcm-sa'){const all=VHP.rows(rows,'item').slice().sort((a,b)=>a.n-b.n);
+    return all.map((x,i)=>[x,Math.floor(i/19)+1]).filter(([x])=>x.type==='mcq').map(([x,sec])=>({id:'sa'+x.n,n:x.n,sec,t:'qcm',q:x.q,o:x.o.map(o=>o[1]),a:x.o.findIndex(o=>o[0]===x.ans),e:x.ex,r:'Question '+x.n}));}
+  if(m==='cadre-base'){const out=[],P={qcm:'q',vf:'v',num:'n',ord:'o'};
+    for(const k of ['qcm','vf','num','ord'])VHP.rows(rows,k).forEach((x,i)=>out.push(Object.assign({},x,{id:P[k]+i,sec:VHP.themeOf(x.r)})));return out;}
+  return [];
+}
 async function start(){
   const code=(new URLSearchParams(location.search).get('c')||'').trim().toUpperCase();
   if(!code) return codeForm();
@@ -78,7 +86,7 @@ async function start(){
   if(!s) return codeForm('Aucune session avec le code '+code+'.');
   S=s;$t.textContent=s.titre||MOD[s.module]||'Session';$s.textContent=(MOD[s.module]||'')+' · '+s.n_questions+' questions · '+s.duree_min+' min';
   const {data:prev}=await cl.from('results').select('*').eq('session_id',s.id).eq('user_id',VHP.user.id).maybeSingle();
-  const pool=await (await fetch('../data/'+s.module+'.json')).json();
+  const pool=toPool(s.module,await VHP.content(s.module)||[]);
   const secs=s.sections&&s.sections.length?s.sections:null;
   const r=rng(Number(s.seed));
   Q=shuf(pool.filter(x=>!secs||secs.includes(x.sec)),r).slice(0,s.n_questions);

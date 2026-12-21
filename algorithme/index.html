@@ -107,63 +107,10 @@ textarea.rec{font:inherit;font-size:16px;width:100%;min-height:130px;padding:10p
 <main><div class="wrap" id="app"></div></main>
 
 <script>
+VHP.content('algorithme').then(function(ROWS){ if(!ROWS) return;
 {
 /* ---------- La fiche ---------- */
-const F=[
- {id:'imp',t:'1re impression',tm:'30"',rows:[['Sécurité',''],['Scène',''],['Situation','']]},
- {id:'app',t:'1re approche',tm:'15"',rows:[['Conscience','oui / non'],['Respiration','oui / non'],['Hémorragie massive','oui / non → si oui : prioritaire, EDR']]},
- {id:'bi',t:'Bilan initial (ABCDE)',tm:"1'",acr:'ABCDE',rows:[['Airway','compromis ?'],['Breathing','lent / rapide ? ample / superficiel ? saturation ?'],['Circulation','lent / rapide ? amplitude ? TRC ?'],['Déficit neurologique','EPaDoNo, motricité ?'],['Examen corporel','lésions sévères ?']],end:'→ Critique / non critique'},
- {id:'sam',t:'Anamnèse (SAMPLER)',acr:'SAMPLER',rows:[['Signes et symptômes','?'],['Allergies','?'],['Médicaments','?'],['Passé médical pertinent','?'],['Le dernier repas',''],['Évènement','?'],['Risques','facteurs de risque ?']]},
- {id:'opq',t:'Anamnèse de la plainte (OPQRST)',acr:'OPQRST',rows:[['Origine','comment le problème ou la douleur sont-ils apparus ?'],['Provoque','qu\'est-ce qui aggrave / améliore la plainte ?'],['Qualité','comment décririez-vous votre plainte ?'],['Radiation','irradiante ou pas ? vers où ? (douleur uniquement)'],['Sévérité','importance et étendue ; douleur : échelle de 1 à 10'],['Temps','depuis combien de temps ?']]},
- {id:'nex',t:'NEXUS',rows:[['1','Pas de déficit neurologique focal'],['2','Conscience normale'],['3','Pas d\'intoxication (alcool, drogue…)'],['4','Douleur distrayante'],['5','Aucune douleur à la palpation de la ligne médiane postérieure de la colonne cervicale']]},
- {id:'fast',t:'FAST',acr:'FAST',rows:[['Face','faire sourire → bouche asymétrique, affaissée ?'],['Arm','lever les bras à l\'horizontale, yeux fermés → même hauteur ?'],['Speech','faire parler → trouble de la parole, de la prononciation ?'],['Time','noter le moment des premiers symptômes']]},
- {id:'ba',t:'Bilan approfondi',tm:"3-5'",acr:'ABCDE',rows:[['Airway','libre ? à risque ? obstrué ?'],['Breathing','Fréquence, Rythme, Amplitude, Bruit, Tirage, Coloration'],['Circulation','Fréquence, Rythme, Amplitude, Recoloration capillaire, Coloration, Tension artérielle'],['Déficit neurologique','Orienté ? Glasgow ? Pupilles ? Sensibilité ? (Glycémie + température) ?'],['Examen','lésions sévères ?']],end:'→ Critique / non critique'},
- {id:'sbar',t:'Transmission (SBAR)',acr:'SBAR',rows:[['Situation','se présenter, présenter le patient, dire le problème principal'],['Background','antécédents pertinents'],['Assessment','observations spécifiques et signes vitaux pertinents'],['Recommendation','actions et propositions d\'actions']]},
-];
-/* mots-clés acceptés pour le jeu des lettres */
-const KEYS={Airway:['airway','voies','aerien'],Breathing:['breath','respir','ventil'],Circulation:['circul'],'Déficit neurologique':['deficit','neuro'],'Examen corporel':['examen','corp','lesion'],Examen:['examen','lesion'],
-'Signes et symptômes':['signe','sympt'],Allergies:['allerg'],Médicaments:['medic','traitement'],'Passé médical pertinent':['passe','antecedent','medical'],'Le dernier repas':['repas','manger','mange'],Évènement:['evenement','evenem','evenmt'],Risques:['risque'],
-Origine:['origine','apparu','debut'],Provoque:['provoq','aggrav','amelior'],Qualité:['qualit','decri'],Radiation:['radiat','irradi'],Sévérité:['sever','echelle','intensit'],Temps:['temps','depuis','duree'],
-Face:['face','visage','sour'],Arm:['arm','bras'],Speech:['speech','parol','parl'],Time:['time','temps','heure','moment'],
-Situation:['situation'],Background:['background','antecedent','contexte'],Assessment:['assessment','evaluation','observ','bilan'],Recommendation:['recommand','proposition','action']};
-const ORDERS=[
- {q:'Les grandes étapes, dans l\'ordre de la fiche',s:['1re impression (30")','1re approche (15")','Bilan initial (1\')','Anamnèse (SAMPLER + OPQRST)','NEXUS','FAST','Bilan approfondi (3-5\')','Transmission SBAR'],e:'Impression → approche → bilan initial → anamnèse → NEXUS → FAST → bilan approfondi → SBAR.'},
- {q:'1re impression (30")',s:['Sécurité','Scène','Situation'],e:'D\'abord ta sécurité, puis la scène, puis la situation.'},
- {q:'1re approche (15")',s:['Conscience','Respiration','Hémorragie massive'],e:'Hémorragie massive : si oui, c\'est prioritaire (EDR).'},
- {q:'Bilan initial (1\')',s:['Airway : compromis ?','Breathing : lent/rapide, ample/superficiel, saturation','Circulation : lent/rapide, amplitude, TRC','Déficit neuro : EPaDoNo, motricité','Examen corporel : lésions sévères'],e:'ABCDE, puis tu conclus critique ou non critique.'},
- {q:'SAMPLER',s:['Signes et symptômes','Allergies','Médicaments','Passé médical pertinent','Le dernier repas','Évènement','Risques (facteurs de risque)'],e:'S-A-M-P-L-E-R.'},
- {q:'OPQRST',s:['Origine','Provoque','Qualité','Radiation','Sévérité','Temps'],e:'O-P-Q-R-S-T. La radiation ne concerne que la douleur.'},
- {q:'FAST',s:['Face : faire sourire','Arm : lever les bras, yeux fermés','Speech : faire parler','Time : noter l\'heure des premiers symptômes'],e:'F-A-S-T.'},
- {q:'Bilan approfondi : Breathing',s:['Fréquence','Rythme','Amplitude','Bruit','Tirage','Coloration'],e:'F-R-A-B-T-C.'},
- {q:'Bilan approfondi : Circulation',s:['Fréquence','Rythme','Amplitude','Recoloration capillaire','Coloration','Tension artérielle'],e:'F-R-A, puis recoloration, coloration, tension.'},
- {q:'SBAR',s:['Situation','Background','Assessment','Recommendation'],e:'S-B-A-R.'},
-];
-const QUIZ=[
- ['Combien de temps pour la 1re impression ?',['30 secondes','15 secondes','1 minute','3 à 5 minutes'],'30" : sécurité, scène, situation.'],
- ['Combien de temps pour la 1re approche ?',['15 secondes','30 secondes','1 minute','5 minutes'],'15" : conscience, respiration, hémorragie massive.'],
- ['Combien de temps pour le bilan initial ?',['1 minute','15 secondes','3 à 5 minutes','10 minutes'],"1' pour l'ABCDE initial."],
- ['Combien de temps pour le bilan approfondi ?',['3 à 5 minutes','1 minute','30 secondes','10 minutes'],"3-5' pour le bilan approfondi."],
- ['À la 1re approche, il y a une hémorragie massive. Que fais-tu ?',['C\'est prioritaire : EDR','Je termine d\'abord le bilan initial','Je fais l\'anamnèse puis je traite','Je contrôle d\'abord la saturation'],'Si hémorragie massive : prioritaire, EDR, avant de continuer.'],
- ['Que vérifies-tu à la 1re approche ?',['Conscience, respiration, hémorragie massive','Sécurité, scène, situation','Airway, breathing, circulation','Pouls, tension, saturation'],'Sécurité, scène, situation, c\'est la 1re impression.'],
- ['Au bilan initial, que regardes-tu pour la Circulation ?',['Lent/rapide, amplitude, TRC','Tension artérielle et glycémie','Fréquence, rythme, bruit','Saturation uniquement'],'La tension artérielle vient au bilan approfondi.'],
- ['Au bilan initial, où se trouve la saturation ?',['Dans le B (Breathing)','Dans le C (Circulation)','Dans le A (Airway)','Elle n\'y est pas'],'B : lent/rapide ? ample/superficiel ? saturation ?'],
- ['Au bilan initial, le D (déficit neuro) contrôle…',['EPaDoNo et motricité','Glasgow et pupilles','Glycémie et température','FAST'],'Glasgow, pupilles et glycémie, c\'est le bilan approfondi.'],
- ['Que conclus-tu après le bilan initial ?',['Critique ou non critique','Transport ou pas','Rouge, jaune ou noir','SMUR ou pas, sans plus'],'La fiche conclut ABCDE par critique / non critique.'],
- ['Dans SAMPLER, que veut dire le « L » ?',['Le dernier repas','Lésions','Localisation','Lucidité'],'S-A-M-P-L-E-R : Le dernier repas.'],
- ['Dans SAMPLER, que veut dire le « R » ?',['Risques (facteurs de risque)','Radiation','Respiration','Rythme'],'La Radiation, c\'est dans OPQRST.'],
- ['Dans OPQRST, que veut dire le « P » ?',['Provoque : ce qui aggrave ou améliore','Passé médical','Pouls','Pression'],'O-P-Q-R-S-T : Provoque.'],
- ['Dans OPQRST, la « Radiation » s\'applique…',['Uniquement à la douleur','À toutes les plaintes','À la respiration','Aux brûlures'],'Irradiante ou pas ? Vers où ? Uniquement pour la douleur.'],
- ['Échelle de la Sévérité dans OPQRST ?',['De 1 à 10','De 1 à 5','De 0 à 3','De 3 à 15'],'Si douleur : échelle de 1 à 10. (3 à 15, c\'est Glasgow.)'],
- ['Lequel n\'est PAS un critère NEXUS ?',['Pupilles réactives','Conscience normale','Pas d\'intoxication','Douleur distrayante'],'NEXUS : pas de déficit focal, conscience normale, pas d\'intoxication, douleur distrayante, pas de douleur à la palpation de la ligne médiane cervicale.'],
- ['NEXUS : quelle palpation ?',['Ligne médiane postérieure de la colonne cervicale','Abdomen','Bassin','Thorax antérieur'],'Aucune douleur à la palpation de la ligne médiane postérieure cervicale.'],
- ['FAST – Arm : que demandes-tu ?',['Lever les bras à l\'horizontale, yeux fermés','Serrer mes mains','Toucher son nez','Lever une jambe'],'Puis tu regardes si les bras restent à la même hauteur.'],
- ['FAST – Time : que fais-tu ?',['Noter le moment des premiers symptômes','Chronométrer le transport','Prendre le pouls 1 minute','Noter l\'heure d\'arrivée du SMUR'],'L\'heure de début des symptômes compte pour la suite de la prise en charge.'],
- ['Bilan approfondi – Breathing : quel élément n\'y est pas ?',['Tension artérielle','Tirage','Bruit','Coloration'],'B approfondi : Fréquence, Rythme, Amplitude, Bruit, Tirage, Coloration.'],
- ['Bilan approfondi – Circulation : quel élément y est ?',['Tension artérielle','Glasgow','Saturation','Tirage'],'C approfondi : Fréquence, Rythme, Amplitude, Recoloration, Coloration, Tension.'],
- ['Bilan approfondi – D : que contrôles-tu ?',['Orienté, Glasgow, pupilles, sensibilité (glycémie + température)','EPaDoNo et motricité seulement','FAST','Saturation et TRC'],'EPaDoNo/motricité, c\'est le D du bilan initial.'],
- ['SBAR : que dis-tu au « S » ?',['Je me présente, je présente le patient et le problème principal','Les signes vitaux','Les antécédents','Ce que je propose de faire'],'Situation. Antécédents = Background, signes vitaux = Assessment.'],
- ['SBAR : le « R » c\'est…',['Recommendation : actions et propositions','Respiration','Risques','Résumé des antécédents'],'S-B-A-R : Recommendation.'],
-].map(([q,o,e])=>({q,o,a:0,e}));
+const F=VHP.rows(ROWS,'fiche'), KEYS=VHP.rows(ROWS,'keys')[0]||{}, ORDERS=VHP.rows(ROWS,'order'), QUIZ=VHP.rows(ROWS,'quiz');
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -276,6 +223,7 @@ function render(){app.innerHTML=VIEW[mode]();if(S.focus){const e=document.getEle
 app.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a;if(a==='restart')S._saved=0;ACT[mode](a,t.dataset.v);if(a==='tick'){const l=app.querySelector('.acts .lbl');if(l)l.textContent=(S.chk[S.i]||[]).length+'/'+pts(F[S.i]).length+' cochés';return}render()});
 drawTabs();INIT[mode]();render();
 }
+});
 </script>
 <script src="../signaler.js" defer></script>
 </body>
