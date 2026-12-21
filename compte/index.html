@@ -87,6 +87,7 @@ function authForm(msg){
     if(mode==='signup'){
       const {data,error}=await VHP.client.auth.signUp({email,password,options:{emailRedirectTo:location.href,data:{prenom:f.prenom.value.trim(),nom:f.nom.value.trim(),demande_prof:f.prof.checked}}});
       if(error) return say(/zone-vhp|Database error/i.test(error.message)?'Inscription réservée aux adresses @zone-vhp.be.':'Inscription impossible : '+error.message,1);
+      if(f.prof.checked){ try{ await fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({'form-name':'demande-formateur',prenom:f.prenom.value.trim(),nom:f.nom.value.trim(),email,portail:location.origin+'/admin/'}).toString()}); }catch(e){} }
       if(!data.session) return say('Compte créé. Ouvre le mail de confirmation que tu viens de recevoir, puis reviens te connecter.');
       back();
     } else {
