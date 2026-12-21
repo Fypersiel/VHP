@@ -57,6 +57,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const MOD={'qcm-sa':'QCM - Secouriste / Ambulancier','cadre-base':'QCM - Cadre de Base Sapeur Pompier','test-op':'Test opérationnel','algorithme':'Algorithme de prise en charge'};
 const lvl=p=>p>=80?'A':p>=40?'EVA':'NA';
 let mode='login', filt='';
+const ret=new URLSearchParams(location.search).get('r');
+const back=()=>{ if(ret&&ret.startsWith('/')&&!ret.startsWith('//')) location.href=ret; else location.reload(); };
 
 function authForm(msg){
   app.innerHTML=`<section class="card"><div class="seg" role="group" aria-label="Choix">
@@ -65,14 +67,14 @@ function authForm(msg){
    <form id="f">
     ${mode==='signup'?`<label for="prenom">Prénom<input type="text" id="prenom" required autocomplete="given-name"></label>
     <label for="nom">Nom<input type="text" id="nom" required autocomplete="family-name"></label>`:''}
-    <label for="email">E-mail<input type="email" id="email" required autocomplete="email"></label>
+    <label for="email">E-mail de la zone<input type="email" id="email" required autocomplete="email" placeholder="prenom.nom@zone-vhp.be"></label>
     <label for="pw">Mot de passe${mode==='signup'?' (8 caractères minimum)':''}<input type="password" id="pw" required minlength="${mode==='signup'?8:1}" autocomplete="${mode==='signup'?'new-password':'current-password'}"></label>
     ${mode==='signup'?`<label class="chk" for="prof"><input type="checkbox" id="prof"> Je suis formateur (validation par l'administrateur)</label>`:''}
     <p class="msg" id="msg" role="status">${msg?esc(msg):''}</p>
     <button class="btn pri" type="submit">${mode==='signup'?'Créer mon compte':'Se connecter'}</button>
     ${mode==='login'?'<button class="btn" type="button" id="reset">Mot de passe oublié</button>':''}
    </form>
-   <p class="muted">Ton compte garde tes résultats : tu peux revoir tes anciens scores et ta progression.</p></section>`;
+   <p class="muted">Accès réservé aux membres de la Zone VHP, avec une adresse @zone-vhp.be. Ton compte garde tes résultats : tu peux revoir tes anciens scores et ta progression.</p></section>`;
   app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;authForm()});
   const f=document.getElementById('f'),m=document.getElementById('msg');
   const say=(t,err)=>{m.textContent=t;m.className='msg'+(err?' err':'')};
@@ -81,15 +83,16 @@ function authForm(msg){
     const {error}=await VHP.client.auth.resetPasswordForEmail(e,{redirectTo:location.href});say(error?'Envoi impossible : '+error.message:'Un lien pour changer ton mot de passe t\'a été envoyé.',!!error)};
   f.onsubmit=async e=>{e.preventDefault();say('Un instant…');
     const email=f.email.value.trim(),password=f.pw.value;
+    if(mode==='signup'&&!VHP.allowed({email})) return say('Utilise ton adresse @zone-vhp.be : l\'accès est réservé aux membres de la zone.',1);
     if(mode==='signup'){
       const {data,error}=await VHP.client.auth.signUp({email,password,options:{emailRedirectTo:location.href,data:{prenom:f.prenom.value.trim(),nom:f.nom.value.trim(),demande_prof:f.prof.checked}}});
-      if(error) return say('Inscription impossible : '+error.message,1);
+      if(error) return say(/zone-vhp|Database error/i.test(error.message)?'Inscription réservée aux adresses @zone-vhp.be.':'Inscription impossible : '+error.message,1);
       if(!data.session) return say('Compte créé. Ouvre le mail de confirmation que tu viens de recevoir, puis reviens te connecter.');
-      location.reload();
+      back();
     } else {
       const {error}=await VHP.client.auth.signInWithPassword({email,password});
       if(error) return say(error.message==='Invalid login credentials'?'E-mail ou mot de passe incorrect.':error.message,1);
-      location.reload();
+      back();
     }};
 }
 

@@ -5,6 +5,33 @@
   var base = me.src.replace(/auth\.js(\?.*)?$/, '');
   var LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
   var V = window.VHP = { base: base, user: null, profile: null, client: null };
+  var DOMAIN = '@zone-vhp.be';
+  V.domain = DOMAIN;
+  V.allowed = function (u) { return !!(u && u.email && u.email.toLowerCase().slice(-DOMAIN.length) === DOMAIN); };
+
+  /* Pages de cours : masquées tant qu'on n'est pas connecté avec une adresse de la zone */
+  var PROT = !!document.querySelector('meta[name="vhp-protected"]');
+  if (PROT) {
+    var ls = document.createElement('style');
+    ls.textContent = 'html.vhp-lock body>*:not(.vhp-gate){display:none!important}' +
+      '.vhp-gate{min-height:100vh;display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-left,0px));background:#f4f4f2;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#2b2d2a}' +
+      '.vhp-gate div{max-width:440px;background:#fff;border-top:6px solid #d5242e;border-radius:12px;padding:22px;display:grid;gap:12px;box-shadow:0 4px 14px rgba(0,0,0,.12)}' +
+      '.vhp-gate h1{margin:0;font-size:24px;line-height:1.15}.vhp-gate p{margin:0;color:#62655f}' +
+      '.vhp-gate a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:8px;font-weight:700;text-decoration:none}' +
+      '.vhp-gate .go{background:#d5242e;color:#fff}.vhp-gate .back{color:#b81d26;border:1px solid #b81d26}';
+    document.head.appendChild(ls);
+    document.documentElement.classList.add('vhp-lock');
+  }
+  function gate() {
+    if (document.querySelector('.vhp-gate')) return;
+    var g = document.createElement('section'); g.className = 'vhp-gate';
+    var bad = V.user && !V.allowed(V.user);
+    g.innerHTML = '<div><h1>Accès réservé à la Zone VHP</h1><p>' +
+      (bad ? 'Tu es connecté avec une adresse qui n\u2019est pas une adresse de la zone. Connecte-toi avec ton adresse <b>@zone-vhp.be</b>.'
+           : 'Les cours et examens sont réservés aux membres de la Zone de secours Vesdre-Hoëgne &amp; Plateau. Connecte-toi ou crée ton compte avec ton adresse <b>@zone-vhp.be</b>.') +
+      '</p><a class="go" href="' + base + 'compte/?r=' + encodeURIComponent(location.pathname) + '">Se connecter</a>' + (location.href.split(/[?#]/)[0] === base || location.href.split(/[?#]/)[0] === base + 'index.html' ? '' : '<a class="back" href="' + base + '">Retour à l\u2019accueil</a>') + '</div>';
+    document.body.appendChild(g);
+  }
 
   function load(src) {
     return new Promise(function (ok, ko) {
@@ -58,6 +85,11 @@
       return V.client;
     });
   }).catch(function () { return null; }).then(function (cl) {
+    if (PROT) {
+      var ok = !cl || V.allowed(V.user);
+      var run = function () { if (ok) document.documentElement.classList.remove('vhp-lock'); else gate(); };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    }
     if (cl) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', chip); else chip(); }
     return cl;
   });
