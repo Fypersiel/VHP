@@ -177,3 +177,69 @@ create policy "questions : modif staff" on public.questions for update to authen
 create policy "questions : suppression staff" on public.questions for delete to authenticated using (public.my_role() in ('prof','superadmin'));
 revoke all on public.questions from anon;
 grant select, insert, update, delete on public.questions to authenticated;
+-- ===================== Éditeur de questions : historique + signalements =====================
+drop policy if exists "questions : suppression staff" on public.questions;
+revoke delete on public.questions from authenticated;
+
+create table if not exists public.question_history (
+  id bigint generated always as identity primary key,
+  question_id bigint not null,
+  module text,
+  action text not null,
+  before jsonb,
+  after jsonb,
+  by uuid default auth.uid(),
+  by_name text,
+  at timestamptz not null default now()
+);
+create index if not exists question_history_q on public.question_history (question_id, at desc);
+create index if not exists question_history_at on public.question_history (at desc);
+alter table public.question_history enable row level security;
+create policy "historique : lecture staff" on public.question_history for select to authenticated
+  using (public.my_role() in ('prof','superadmin'));
+grant select on public.question_history to authenticated;
+
+create or replace function public.questions_log() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare a text; nm text;
+begin
+  if tg_op = 'UPDATE' then
+    if new.data = old.data and new.hidden = old.hidden and new.kind = old.kind then return new; end if;
+    new.updated_at := now(); new.updated_by := auth.uid();
+  end if;
+  if auth.uid() is null then return new; end if;
+  select trim(coalesce(prenom,'') || ' ' || coalesce(nom,'')) into nm from public.profiles where id = auth.uid();
+  if tg_op = 'INSERT' then a := 'ajout';
+  elsif new.hidden and not old.hidden then a := 'masquage';
+  elsif old.hidden and not new.hidden then a := 'réaffichage';
+  else a := 'modification'; end if;
+  insert into public.question_history (question_id, module, action, before, after, by, by_name)
+  values (new.id, new.module, a,
+    case when tg_op = 'UPDATE' then jsonb_build_object('kind', old.kind, 'data', old.data, 'hidden', old.hidden) end,
+    jsonb_build_object('kind', new.kind, 'data', new.data, 'hidden', new.hidden),
+    auth.uid(), nm);
+  return new;
+end $$;
+revoke execute on function public.questions_log() from public, anon, authenticated;
+drop trigger if exists questions_log on public.questions;
+create trigger questions_log before insert or update on public.questions
+  for each row execute function public.questions_log();
+
+create table if not exists public.reports (
+  id bigint generated always as identity primary key,
+  module text,
+  page text,
+  question text,
+  correction text not null,
+  nom text,
+  user_id uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  traite boolean not null default false,
+  traite_par uuid,
+  traite_le timestamptz
+);
+alter table public.reports enable row level security;
+create policy "signalements : envoyer" on public.reports for insert to authenticated with check (user_id = auth.uid() and traite = false);
+create policy "signalements : lecture staff" on public.reports for select to authenticated using (public.my_role() in ('prof','superadmin'));
+create policy "signalements : traiter staff" on public.reports for update to authenticated using (public.my_role() in ('prof','superadmin'));
+grant select, insert, update on public.reports to authenticated;

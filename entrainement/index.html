@@ -131,7 +131,7 @@ EX.qcm.forEach((x,i)=>x.id='q'+i);EX.vf.forEach((x,i)=>x.id='v'+i);EX.num.forEac
 const KIND={qcm:'QCM',vf:'Vrai ou faux',num:'Chiffre clé',ord:'Remise en ordre'};
 let SER=[],POOL=EX;
 function build(){
-  const vis=x=>!window.VHP||VHP.visible('pompier:'+VHP.themeOf(x.r));
+  const vis=x=>!window.VHP||VHP.visible('pompier:'+(x.th||VHP.themeOf(x.r)));
   POOL={qcm:EX.qcm.filter(vis),vf:EX.vf.filter(vis),num:EX.num.filter(vis),ord:EX.ord.filter(vis)};
   SER=[];
 chunk(POOL.qcm,15).forEach((c,i,a)=>SER.push({name:'QCM '+(i+1),sub:c.length+' questions',items:c,intro:'Une seule bonne réponse. Les propositions sont mélangées à chaque fois.'}));

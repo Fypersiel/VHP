@@ -56,6 +56,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 <header><a class="home" href="../">← Liste des QCM</a><div class="wrap"><h1>Portail formateur</h1></div></header>
 <main><div class="wrap" id="app"><p class="muted">Chargement…</p></div></main>
 <script src="../auth.js"></script>
+<script src="questions.js"></script>
 <script>
 {
 const app=document.getElementById('app');
@@ -80,8 +81,8 @@ function filtered(){
 }
 function draw(){
   const sup=VHP.profile.role==='superadmin',dem=P.filter(p=>p.demande_prof);
-  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button><button data-t="enligne" aria-pressed="${tab==='enligne'}">Modules en ligne</button><button data-t="sessions" aria-pressed="${tab==='sessions'}">Sessions QR</button><button data-t="connexions" aria-pressed="${tab==='connexions'}">Connexions</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
-  if(tab!=='comptes'&&tab!=='enligne'&&tab!=='sessions'&&tab!=='connexions') h+=`<section class="card"><div class="bar">
+  let h=`<div class="tabs" role="group" aria-label="Vues"><button data-t="eleves" aria-pressed="${tab==='eleves'}">Par élève</button><button data-t="resultats" aria-pressed="${tab==='resultats'}">Tous les résultats</button><button data-t="enligne" aria-pressed="${tab==='enligne'}">Modules en ligne</button><button data-t="sessions" aria-pressed="${tab==='sessions'}">Sessions QR</button><button data-t="connexions" aria-pressed="${tab==='connexions'}">Connexions</button><button data-t="questions" aria-pressed="${tab==='questions'}">Questions</button>${sup?`<button data-t="comptes" aria-pressed="${tab==='comptes'}">Comptes${dem.length?`<span class="pill">${dem.length}</span>`:''}</button>`:''}</div>`;
+  if(tab!=='comptes'&&tab!=='enligne'&&tab!=='sessions'&&tab!=='connexions'&&tab!=='questions') h+=`<section class="card"><div class="bar">
     <input id="q" type="search" placeholder="Rechercher un nom" value="${esc(F.q)}" aria-label="Rechercher un nom">
     <select id="mod" aria-label="Module"><option value="">Tous les modules</option>${Object.keys(MOD).map(k=>`<option value="${k}" ${F.mod===k?'selected':''}>${MOD[k]}</option>`).join('')}</select>
     <select id="days" aria-label="Période">${[['1','Aujourd\'hui'],['7','7 derniers jours'],['30','30 derniers jours'],['','Tout']].map(([v,t])=>`<option value="${v}" ${F.days===v?'selected':''}>${t}</option>`).join('')}</select>
@@ -98,6 +99,7 @@ function draw(){
   }
   if(tab==='sessions') h+=sessionsHTML();
   if(tab==='connexions') h+=loginsHTML();
+  if(tab==='questions') h+='<div id="qed"></div>';
   if(tab==='enligne'){
     const row=(k,n)=>{const on=!VIS[k]||VIS[k].visible!==false,u=VIS[k]&&VIS[k].updated_at;
       return `<tr><td><b>${esc(n)}</b>${u?`<br><span class="muted">modifié le ${dt(u)}</span>`:''}</td><td><button class="tog ${on?'on':''}" data-vis="${k}" data-on="${on?1:0}" aria-pressed="${on}">${on?'En ligne':'Masqué'}</button></td></tr>`};
@@ -116,6 +118,7 @@ function draw(){
     document.getElementById('mod').onchange=e=>{F.mod=e.target.value;draw()};document.getElementById('days').onchange=e=>{F.days=e.target.value;draw()};
     document.getElementById('rl').onclick=load;document.getElementById('csv').onclick=()=>csv(filtered())}
   if(tab==='sessions') bindSessions();
+  if(tab==='questions'&&window.QED) QED.mount(document.getElementById('qed'));
   app.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>setRole(b.dataset.id,b.dataset.role));
   app.querySelectorAll('[data-vis]').forEach(b=>b.onclick=()=>setVis([b.dataset.vis],b.dataset.on!=='1'));
   app.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>setVis(VHP.THEMES.map(m=>m.k),b.dataset.all==='1'));

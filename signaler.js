@@ -27,6 +27,7 @@
   document.body.appendChild(box);
   var form = box.querySelector('form'), qq = box.querySelector('.qq'), msg = box.querySelector('.msg'), current = '';
   try { var n = localStorage.getItem('sig_nom'); if (n) form.nom.value = n; } catch (e) {}
+  if (window.VHP && VHP.ready) VHP.ready.then(function () { var p = VHP.profile; if (p && !form.nom.value) form.nom.value = ((p.prenom || '') + ' ' + (p.nom || '')).trim(); });
 
   function close() { box.hidden = true; msg.textContent = ''; }
   box.querySelector('.no').addEventListener('click', close);
@@ -38,8 +39,14 @@
     var send = form.querySelector('.ok'); send.disabled = true; msg.textContent = 'Envoi…';
     try { localStorage.setItem('sig_nom', form.nom.value); } catch (er) {}
     var body = new URLSearchParams({ 'form-name': 'signalement', examen: exam.trim(), question: current, nom: form.nom.value, correction: form.correction.value, page: location.pathname });
-    fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() })
-      .then(function (r) { if (!r.ok) throw 0; msg.textContent = 'Merci, c’est envoyé.'; form.correction.value = ''; setTimeout(close, 1400); })
+    var V = window.VHP, mm = document.querySelector('meta[name="vhp-module"]');
+    /* 1. dans l'éditeur du portail formateur ; 2. e-mail via Netlify (si le site est sur Netlify) */
+    var toBase = V && V.client && V.user ? V.client.from('reports').insert({ module: mm ? mm.content : null, page: location.pathname, question: current, correction: form.correction.value, nom: form.nom.value })
+      .then(function (r) { return !r.error; }, function () { return false; }) : Promise.resolve(false);
+    var toMail = fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() })
+      .then(function (r) { return r.ok; }, function () { return false; });
+    Promise.all([toBase, toMail])
+      .then(function (ok) { if (!ok[0] && !ok[1]) throw 0; msg.textContent = 'Merci, c’est envoyé.'; form.correction.value = ''; setTimeout(close, 1400); })
       .catch(function () { msg.textContent = 'L’envoi n’a pas marché. Vérifie ta connexion et réessaie.'; })
       .then(function () { send.disabled = false; });
   });

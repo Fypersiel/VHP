@@ -75,7 +75,7 @@ function toPool(m,rows){
   if(m==='qcm-sa'){const all=VHP.rows(rows,'item').slice().sort((a,b)=>a.n-b.n);
     return all.map((x,i)=>[x,Math.floor(i/19)+1]).filter(([x])=>x.type==='mcq').map(([x,sec])=>({id:'sa'+x.n,n:x.n,sec,t:'qcm',q:x.q,o:x.o.map(o=>o[1]),a:x.o.findIndex(o=>o[0]===x.ans),e:x.ex,r:'Question '+x.n}));}
   if(m==='cadre-base'){const out=[],P={qcm:'q',vf:'v',num:'n',ord:'o'};
-    for(const k of ['qcm','vf','num','ord'])VHP.rows(rows,k).forEach((x,i)=>out.push(Object.assign({},x,{id:P[k]+i,sec:VHP.themeOf(x.r)})));return out;}
+    for(const k of ['qcm','vf','num','ord'])VHP.rows(rows,k).forEach((x,i)=>out.push(Object.assign({},x,{id:P[k]+i,sec:x.th||VHP.themeOf(x.r)})));return out;}
   return [];
 }
 async function start(){
